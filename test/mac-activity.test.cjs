@@ -34,6 +34,15 @@ test('only explicit requests can prompt macOS for screen permission',async()=>{
   assert.deepEqual(await activity.sample(),{status:'denied'});
   assert.equal(calls.sources,1);
 });
+test('passive permission check never enumerates windows or requests access',async()=>{
+  const {activity,state,calls}=setup();
+  for (const [system,expected] of [['not-determined','pending'],['denied','denied'],['restricted','denied'],['unknown','unavailable'],['granted','ok']]) {
+    state.permission=system;
+    assert.deepEqual(await activity.permissionStatus(),{status:expected});
+  }
+  assert.equal(calls.sources,0);
+  assert.equal(calls.script,undefined);
+});
 test('macOS denied, restricted, unknown and unsupported results',async()=>{
   for(const [permission,platform,expected] of [['denied','darwin','denied'],['restricted','darwin','denied'],['unknown','darwin','unavailable'],['granted','linux','unavailable']]) {
     const {activity}=setup({permission,platform});

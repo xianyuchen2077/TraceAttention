@@ -90,7 +90,11 @@ function createMacActivity(electron, { platform = process.platform, execute = ru
       return currentAccess.status === 'denied' ? currentAccess : {status:'unavailable'};
     }
   }
-  return {sample, requestPermission};
+  function permissionStatus() {
+    const state = permission();
+    return state === 'not-determined' ? {status:'pending'} : outcome(state);
+  }
+  return {sample, requestPermission, permissionStatus};
 }
 
 module.exports = { createMacActivity };

@@ -142,7 +142,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = verify ? .nonPersistent() : .default()
         if !follower { cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "desktop") }
-        let methods = follower ? [] : petOnly ? ["openPanel","startDrag","menu"] : ["sample","requestPermission","openRecordingSettings","hidePanel"] + (verify ? ["verifyHiddenReminder"] : [])
+        let methods = follower ? [] : petOnly ? ["openPanel","startDrag","menu"] : ["sample","requestPermission","permissionStatus","revealCurrentApp","openRecordingSettings","hidePanel"] + (verify ? ["verifyHiddenReminder"] : [])
         let names = try JSONSerialization.data(withJSONObject: methods)
         let js = """
         (() => {
@@ -242,6 +242,11 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         } else if view === panelView && action == "hidePanel" {
             if panel.isVisible { pet.removeChildWindow(panel); panel.orderOut(nil) }
             replyHandler(true,nil)
+        } else if view === panelView && action == "permissionStatus" {
+            replyHandler(MacActivity.permissionStatus(),nil)
+        } else if view === panelView && action == "revealCurrentApp" {
+            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+            replyHandler(["status":"ok"],nil)
         } else if view === panelView && action == "openRecordingSettings" {
             let settings = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
             replyHandler(["status":NSWorkspace.shared.open(settings) ? "ok" : "unavailable"],nil)

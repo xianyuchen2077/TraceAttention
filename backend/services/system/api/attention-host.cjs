@@ -135,6 +135,22 @@ async function startAttention(electron) {
   ]).popup({ window: pet }));
   app.on('activate', openPanel);
   app.on('second-instance', openPanel);
+  ipcMain.handle('traceattention:permissionStatus', event => {
+    if (!owned(event, 'panel')) return {status:'denied'};
+    return process.platform === 'darwin' ? activity.permissionStatus() : {status:'unavailable'};
+  });
+  ipcMain.handle('traceattention:revealCurrentApp', event => {
+    if (!owned(event, 'panel')) return {status:'denied'};
+    if (process.platform !== 'darwin') return {status:'unavailable'};
+    try {
+      const macOS = path.dirname(app.getPath('exe'));
+      const contents = path.dirname(macOS), bundle = path.dirname(contents);
+      if (path.basename(macOS) !== 'MacOS' || path.basename(contents) !== 'Contents' ||
+          path.extname(bundle) !== '.app') return {status:'unavailable'};
+      electron.shell.showItemInFolder(bundle);
+      return {status:'ok'};
+    } catch { return {status:'unavailable'}; }
+  });
   ipcMain.handle('traceattention:openRecordingSettings', async event => {
     if (!owned(event, 'panel')) return {status:'denied'};
     if (process.platform !== 'darwin') return {status:'unavailable'};

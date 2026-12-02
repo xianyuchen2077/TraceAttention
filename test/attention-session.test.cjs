@@ -177,3 +177,34 @@ test('逐条提醒可续接，未勾选只保留处理时间，重复回应不�
   delete session.reminderLog;
   assert.deepEqual(model.restore(session).reminderLog,[]);
 });
+
+test('从系统设置返回只读复查；取消等待使迟到的授权失效，空标题及工作台读数可用',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),handlers={},winEvents={};
+ const pane={innerHTML:'',insertAdjacentHTML(_position,html){this.innerHTML+=html;},querySelector:()=>null};
+ const document={querySelector:()=>pane,getElementById:()=>null,hasFocus:()=>true,visibilityState:'visible',
+   addEventListener:(name,fn)=>{handlers[name]=fn;}};
+ let requests=0,checks=0,reads=0,reveals=0,resolvePermission;
+ const bridge={requestPermission:async()=>{requests++;return {status:'denied'};},
+   permissionStatus:()=>{checks++;return new Promise(r=>{resolvePermission=r;});},
+   openRecordingSettings:async()=>({status:'ok'}),revealCurrentApp:async()=>{reveals++;return {status:'ok'};},
+   sample:async()=>{reads++;return {status:'ok',app:'TraceAttention',title:''};}};
+ const ctx=vm.createContext({window:{traceattention:bridge,addEventListener:(name,fn)=>{winEvents[name]=fn;}},
+   document,AttentionSession:model,Date,localStorage:{getItem:()=>null},setInterval(){}});
+ vm.runInContext(fs.readFileSync(require.resolve('../frontend/pages/attention/attention.js'),'utf8'),ctx);
+ const run=code=>vm.runInContext(code,ctx);
+ run("session=M.start({mode:'explore',goal:'a',step:'b',success:'',items:[]});goto('work');");
+ const click=action=>handlers.click({target:{closest:()=>({dataset:{action}})}});
+ await click('sampling');assert.equal(run('detectionState()'),'denied');assert.match(pane.innerHTML,/定位当前应用/);
+ await click('reveal-app');assert.equal(reveals,1);
+ let pending=winEvents.focus();await handlers.visibilitychange();assert.equal(checks,1);
+ await click('cancel-retry');resolvePermission({status:'ok'});await pending;
+ assert.equal(reads,0);assert.equal(run('detectionState()'),'off');
+ await click('sampling');pending=winEvents.focus();resolvePermission({status:'pending'});await pending;
+ assert.equal(run('detectionState()'),'waiting');assert.equal(reads,0);
+ pending=winEvents.focus();resolvePermission({status:'ok'});await pending;
+ assert.equal(reads,1);assert.equal(requests,2);assert.equal(run('session.activity.workbench'),1);
+ assert.equal(run('detectionState()'),'sampling');
+ await click('sampling');await winEvents.focus();assert.equal(reads,1);
+ bridge.requestPermission=async()=>{throw Error('bridge unavailable');};
+ await click('sampling');assert.equal(run('detectionState()'),'unavailable');assert.match(pane.innerHTML,/重新检测/);
+});

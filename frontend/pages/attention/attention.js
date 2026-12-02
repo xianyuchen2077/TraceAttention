@@ -18,11 +18,38 @@ let screen = 'inbox', session = null, draft = null, interval = 0, due = 0, sampl
 let epoch = 0, pending = false, last = null, statusText = '关闭', previousExternal = null, switchSeen = false;
 let reminder=null, candidate=null, cooldown=0, lastRead=0, readingKind='', petStatus='', requesting=false;
 let hostTickEnabled=null;
+let retryOnReturn=false, passiveCheck=null;
+
+function startReads(){
+  previousExternal=null;candidate=null;switchSeen=false;last=null;
+  lastRead=0;readingKind='';sampling=true;statusText='等待首次采样';
+}
+
+async function refreshPermissionOnReturn(){
+  if (!retryOnReturn || requesting || passiveCheck!==null || screen!=='work' ||
+      document.visibilityState==='hidden' || !document.hasFocus() || !bridge?.permissionStatus) return;
+  const ticket=epoch;
+  passiveCheck=ticket;
+  try {
+    const result=await bridge.permissionStatus();
+    if (ticket!==epoch || !retryOnReturn || requesting || screen!=='work') return;
+    if (result?.status==='ok') {
+      retryOnReturn=false;startReads();render();await poll();
+    } else {
+      statusText=result?.status==='pending'?'等待系统确认授权':
+        result?.status==='denied'?'权限未授予':'权限状态暂不可用';
+      render();
+    }
+  } catch { /* Manual retry remains available when a passive read fails. */ }
+  finally {if(passiveCheck===ticket)passiveCheck=null;}
+}
+window.addEventListener?.('focus', refreshPermissionOnReturn);
+document.addEventListener('visibilitychange', refreshPermissionOnReturn);
 const detectionLabels = {idle:'等待任务',off:'检测关闭',waiting:'等待读取',sampling:'检测中',denied:'未获授权',unavailable:'检测不可用',paused:'已暂停'};
 function detectionState() {
   return session && screen!=='work' ? 'paused' : !session && saved.anchor ? 'paused'
     : !session ? 'idle' : requesting ? 'waiting' : sampling ? (lastRead?'sampling':'waiting')
-    : statusText.includes('权限未授予')?'denied': /无法采样|不可用/.test(statusText)?'unavailable':'off';
+    : statusText==='等待系统确认授权'?'waiting':statusText.includes('权限未授予')?'denied': /无法采样|不可用/.test(statusText)?'unavailable':'off';
 }
 function syncPet() {
   const needsTick=Boolean(session && screen==='work' && (sampling || due));
@@ -57,7 +84,7 @@ function refreshSummary() {
 }
 let recallDraft = '', reveal = false, lastPoll = 0;
 function store(change) { saved = M.write(localStorage, change); }
-function goto(next) { candidate=null; screen = next; if(next==='work') workPage='current'; epoch++; notice.textContent = ''; due = next === 'work' && interval ? Date.now()+interval*60000 : 0; render(); syncPet(); }
+function goto(next) { retryOnReturn=false;passiveCheck=null;requesting=false;candidate=null; screen = next; if(next==='work') workPage='current'; epoch++; notice.textContent = ''; due = next === 'work' && interval ? Date.now()+interval*60000 : 0; render(); syncPet(); }
 function resetLive() { sampling = false; reminder=null; candidate=null; cooldown=0;lastRead=0;readingKind='';requesting=false;epoch++; previousExternal = null; switchSeen = false; last = null; statusText = '关闭'; interval = 0; due = 0; lastPoll = 0; }
 function reminderHistory(record) {
   const entries=record.reminderLog || [];
@@ -133,16 +160,17 @@ function render() {
   }
   if(screen==='work'){
     const detector = detectionState();
-    if (detector === 'denied' || detector === 'unavailable') {
+    if (detector === 'denied' || detector === 'unavailable' || retryOnReturn) {
       const mac = typeof bridge?.openRecordingSettings === 'function';
-      const hint = mac && detector === 'denied'
-        ? '未获授权。在录屏设置中允许当前应用，返回后重新检测。'
+      const hint = detector === 'waiting' ? '等待系统确认授权。返回任务卡后会重新核对。' : mac && detector === 'denied'
+        ? '在录屏设置中允许当前应用。开关已启用？定位当前应用，将它重新加入录屏设置，并按系统提示重启。'
         : '当前无法读取前台窗口。请回到已解锁的本机桌面，再重新检测。';
       const existing = view.querySelector('[data-action="sampling"]');
       if (existing) existing.remove();
       view.insertAdjacentHTML('afterbegin','<section class="note"><p>'+hint+'</p>'+buttons(
         mac && detector === 'denied' ? button('recording-settings','打开录屏设置',true) : '',
-        button('sampling','重新检测'))+'</section>');
+        mac && detector === 'denied' && bridge?.revealCurrentApp ? button('reveal-app','定位当前应用') : '',
+        button('sampling','重新检测'), retryOnReturn ? button('cancel-retry','关闭检测') : '')+'</section>');
     }
     view.insertAdjacentHTML('afterbegin',`<button id="pending-check" data-action="check" ${reminder?'':'hidden'}>小猫提醒 · 现在核对</button>`);
   }
@@ -176,7 +204,7 @@ async function poll() {
       if (observed.kind==='external' || observed.kind==='switch') last=observed.previous;
       statusText=observed.kind==='workbench'?'当前为工作台，已排除':observed.kind==='empty'?'未取得应用名称':'正在采样';
     } else {
-      sampling = false; statusText=result?.status==='denied'?'权限未授予':'当前系统无法采样'; render();
+      sampling = false; retryOnReturn=result?.status==='denied' && !!bridge?.permissionStatus; statusText=result?.status==='denied'?'权限未授予':'当前系统无法采样'; render();
     }
   } catch {
     if (epoch===ticket) {sampling=false; statusText='采样暂不可用';render();}
@@ -246,11 +274,19 @@ document.addEventListener('click',async event=>{
         } else {resetLive();session=confirmed;interval=minutes;session.settings={minutes,sustained};}
         goto('work');if(wantsSampling)document.querySelector('[data-action="sampling"]').click();break;
       }
+      case 'cancel-retry':
+        retryOnReturn=false;epoch++;passiveCheck=null;requesting=false;statusText='关闭';render();break;
+      case 'reveal-app': {
+        if(screen!=='work' || detectionState()!=='denied' || !bridge?.revealCurrentApp)break;
+        const result=await bridge.revealCurrentApp();
+        notice.textContent=result?.status==='ok'?'Finder 已选中正在运行的应用。':'未能在 Finder 定位当前应用。';
+        break;
+      }
       case 'recording-settings': {
         if (screen !== 'work' || detectionState() !== 'denied' || !bridge?.openRecordingSettings) break;
         let opened = false;
         try { opened = (await bridge.openRecordingSettings())?.status === 'ok'; } catch {}
-        notice.textContent = opened ? '授权后返回，点「重新检测」。' :
+        notice.textContent = opened ? '授权后返回任务卡，或点「重新检测」。' :
           '未能打开设置。请在系统设置的「隐私与安全性」中打开屏幕录制权限。';
         break;
       }
@@ -258,15 +294,24 @@ document.addEventListener('click',async event=>{
         if(requesting)break;
         if (sampling) {sampling=false;candidate=null;epoch++;previousExternal=null;last=null;switchSeen=false;statusText='关闭';render();break;}
         if (!bridge?.requestPermission || !bridge?.sample) {statusText='当前环境无法采样';render();break;}
-        const ticket=epoch;target.disabled=true;requesting=true;statusText='等待授权';refreshSummary();syncPet();
+        const ticket=++epoch;
+        passiveCheck=null;retryOnReturn=false;target.disabled=true;requesting=true;
+        statusText='等待授权';refreshSummary();syncPet();
         try {
           const {status}=await bridge.requestPermission();
-          if (ticket!==epoch || screen!=='work') break;
-          if(['ok','granted','authorized'].includes(status)){lastRead=0;readingKind='';}
-          sampling=['ok','granted','authorized'].includes(status);
-          statusText=sampling?'等待首次采样':status==='denied'?'权限未授予':'当前系统无法采样';
-          requesting=false;render();if (sampling) await poll();
-        } catch {if(ticket===epoch){sampling=false;statusText='检测不可用';render();}} finally {requesting=false;target.disabled=false;syncPet();refreshSummary();}
+          if(ticket!==epoch || screen!=='work')break;
+          if(['ok','granted','authorized'].includes(status))startReads();
+          else {
+            retryOnReturn=status==='denied' && !!bridge.permissionStatus;
+            statusText=status==='denied'?'权限未授予':'当前系统无法采样';
+          }
+        } catch {
+          if(ticket===epoch)statusText='检测不可用';
+        } finally {
+          target.disabled=false;
+          if(ticket===epoch){requesting=false;render();}
+        }
+        if(ticket===epoch && sampling)await poll();
         break;
       }
       case 'correct': if (val('correction').trim()) {session.corrections.push(val('correction').trim());switchSeen=false;render();notice.textContent='已添加你的说明，回顾时可选择保存。';}break;

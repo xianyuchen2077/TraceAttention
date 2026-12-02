@@ -2,6 +2,11 @@ import AppKit
 import CoreGraphics
 
 enum MacActivity {
+    static func permissionStatus() -> [String: String] {
+        guard #available(macOS 10.15, *) else { return ["status":"unavailable"] }
+        return ["status":CGPreflightScreenCaptureAccess() ? "ok" : "denied"]
+    }
+
     static func sample() -> [String: String] {
         guard #available(macOS 10.15, *) else { return ["status": "unavailable"] }
         guard CGPreflightScreenCaptureAccess() else { return ["status": "denied"] }

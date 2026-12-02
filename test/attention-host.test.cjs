@@ -18,7 +18,7 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   const windows = [], handlers = new Map(), listeners = new Map();
   const sent = [];
   let menuItems, queries = 0;
-  const settingsUrls = [];
+  const settingsUrls = [], revealed=[];
   let cursor = {x:0, y:0};
   class Window extends EventEmitter {
     constructor(options) {
@@ -37,13 +37,13 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     isVisible() { return !!this.visible; }
     show() { this.visible = true; this.shown = (this.shown || 0) + 1; }
   }
-  const app = Object.assign(new EventEmitter(), {requestSingleInstanceLock: () => true, whenReady: async () => {}, getAppPath: () => root});
+  const app = Object.assign(new EventEmitter(), {requestSingleInstanceLock: () => true, whenReady: async () => {}, getPath:() => "/Applications/Test.app/Contents/MacOS/Test", getAppPath: () => root});
   let area = {x:0,y:0,width:1280,height:800};
   const screen = Object.assign(new EventEmitter(), {
     getCursorScreenPoint: () => cursor, getDisplayNearestPoint: () => { queries++; return {workArea:area}; }, getDisplayMatching: () => ({workArea:area}), getPrimaryDisplay: () => ({workArea:area})
   });
   await startAttention({
-    app, screen, shell:{async openExternal(url) { settingsUrls.push(url); }}, Menu:{buildFromTemplate(items) { menuItems = items; return {popup(){}}; }},
+    app, screen, shell:{showItemInFolder(bundle){revealed.push(bundle);}, async openExternal(url) { settingsUrls.push(url); }}, Menu:{buildFromTemplate(items) { menuItems = items; return {popup(){}}; }},
     BrowserWindow: Window, ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), on: (channel, fn) => listeners.set(channel, fn) }
   });
   t.after(() => app.emit('before-quit'));
@@ -124,6 +124,15 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   const mac = process.platform === 'darwin';
   assert.deepEqual(await settings(panelSender, 'https://example.invalid/'), {status:mac ? 'ok' : 'unavailable'});
   assert.deepEqual(settingsUrls, mac ? ['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'] : []);
+  for (const name of ['permissionStatus','revealCurrentApp']) {
+    const method = handlers.get('traceattention:'+name);
+    for (const rejected of [guest,sender,{...panelSender,senderFrame:{}}]) {
+      assert.deepEqual(await method(rejected),{status:'denied'});
+    }
+  }
+  assert.deepEqual(revealed,[]);
+  assert.deepEqual(await handlers.get('traceattention:revealCurrentApp')(panelSender,'/untrusted.app'), {status:mac?'ok':'unavailable'});
+  assert.deepEqual(revealed,mac?['/Applications/Test.app']:[]);
   const publish = handlers.get('traceattention:publishStatus');
   const status = {state:'sampling', reminder:true, reminderReason:'activity', label:'private window title'};
   const prior = sent.length;

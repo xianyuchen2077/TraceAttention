@@ -32,7 +32,7 @@ test('Windows sampler handles desktop absence, process failure and malformed out
 test('real non-interactive Windows PowerShell parses the production script and reports no active window', {
   skip:process.platform !== 'win32'
 }, async () => {
-  let outputVerified = false;
+  let outputVerified = false, failure;
   const activity = createWindowsActivity({execute:async (exe,args,options) => {
     const original = Buffer.from(args.at(-1),'base64').toString('utf16le');
     // Only replace the foreground handle lookup, preserving the real PowerShell, Add-Type and
@@ -40,11 +40,14 @@ test('real non-interactive Windows PowerShell parses the production script and r
     const lookup = '[TraceAttentionForegroundWindow]::GetForegroundWindow()';
     assert.ok(original.includes(lookup));
     const script = original.replace(lookup,'[IntPtr]::Zero');
-    const output = await run(exe,[...args.slice(0,-1),Buffer.from(script,'utf16le').toString('base64')],options);
+    let output;
+    try { output = await run(exe,[...args.slice(0,-1),Buffer.from(script,'utf16le').toString('base64')],options); }
+    catch (error) { failure = error; throw error; }
     assert.deepEqual(JSON.parse(output.stdout.trim()),{pid:0,process:'',title:'',titleB64:''});
     outputVerified = true;
     return output;
   }});
   assert.deepEqual(await activity.sample(),{status:'unavailable'});
+  if (failure) throw failure;
   assert.equal(outputVerified,true,'Expected one parseable record from Windows PowerShell');
 });

@@ -1,0 +1,84 @@
+:root {
+  color-scheme: light;
+  font: 15px/1.55 "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  color: #2e261c;
+  background: #f8f1e5;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+}
+
+header {
+  z-index: 1;
+  padding: 10px clamp(12px, 3vw, 30px);
+  background: #f3e8d5;
+  border-bottom: 1px solid #d8c4a8;
+}
+
+h1 {
+  margin: 0 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+
+.pdf-toolbar,
+#pdf-pagination,
+.pdf-zoom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.pdf-toolbar { column-gap: 18px; }
+
+button, input, select {
+  padding: 6px 8px;
+  border: 1px solid #ccb896;
+  border-radius: 7px;
+  background: #fffdf8;
+  color: inherit;
+  font: inherit;
+}
+
+button:not(:disabled):hover { background: #f8eedb; cursor: pointer; }
+
+button:disabled, input:disabled, select:disabled { opacity: .52; }
+
+button:focus-visible, input:focus-visible, select:focus-visible, main:focus-visible {
+  outline: 2px solid #b9552f;
+  outline-offset: 2px;
+}
+
+#page-number { width: 5rem; }
+
+#page-count { white-space: nowrap; }
+
+main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 12px;
+}
+
+main:focus-visible { outline-offset: -2px; }
+
+#pdf-status { margin: 8px 0; color: #6b5e4c; }
+
+#pdf-status[data-error] { color: #8e3f2c; }
+
+#pdf-sheet canvas {
+  display: block;
+  margin-inline: auto;
+  background: #fff;
+  box-shadow: 0 3px 14px #60452c26;
+}

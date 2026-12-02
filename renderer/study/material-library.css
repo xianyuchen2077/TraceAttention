@@ -1,0 +1,80 @@
+.material-entry,
+.material-library-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.material-entry h2,
+.material-library-item h3 {
+  margin-bottom: 4px;
+}
+
+.material-entry .actions,
+.material-library-item .actions {
+  margin-top: 0;
+}
+
+.material-library-header {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.material-return {
+  margin-left: 14px;
+}
+
+.material-library-header p,
+.material-library-item p {
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+.material-library-task {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.material-library-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.material-library-item h3,
+.attached-material h2 {
+  overflow-wrap: anywhere;
+}
+
+.material-library-item + .material-library-item {
+  border-top: 1px solid var(--line);
+}
+
+.material-library-item {
+  padding: 14px 0;
+}
+
+.material-library-item:last-child {
+  padding-bottom: 0;
+}
+
+.attached-material {
+  min-height: 0;
+}
+
+@media (max-width: 550px) {
+  nav {
+    gap: 14px;
+  }
+
+  nav button {
+    font-size: 13px;
+  }
+
+  .material-library-item > .grow {
+    flex-basis: 100%;
+  }
+}

@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld('studyAPI',Object.freeze({
   saveAISettings:settings=>ipcRenderer.invoke('study:ai-save-settings',settings),
   requestAI:input=>ipcRenderer.invoke('study:ai-request',input),
   cancelAI:requestId=>ipcRenderer.invoke('study:ai-cancel',requestId),
+  material:(operation,payload={})=>ipcRenderer.invoke('study:material',operation,payload),
+  screen:(operation,payload={})=>ipcRenderer.invoke('study:screen',operation,payload),
+  onScreen:callback=>listen('study:screen-event',callback),
   onCloseRequested:callback=>listen('study:close-requested',callback),
   closeReady:options=>ipcRenderer.invoke('study:close-ready',options||{})
 }));

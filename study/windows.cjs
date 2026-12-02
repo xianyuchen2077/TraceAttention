@@ -36,7 +36,7 @@ function createStudyWindows({BrowserWindow,screen,Menu,rootDir,testMode=false,al
       if(target)panel.webContents.send('study:navigate',target);return panel;
     }
     const work=screen.getPrimaryDisplay().workArea;
-    panel=new BrowserWindow({width:Math.min(1280,work.width-60),height:Math.min(840,work.height-45),minWidth:940,minHeight:600,show:false,backgroundColor:'#f4ead7',title:'StudyPet · 学习伙伴（低保真演示）',autoHideMenuBar:true,webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+    panel=new BrowserWindow({width:Math.min(1280,work.width-60),height:Math.min(840,work.height-45),minWidth:940,minHeight:600,show:false,backgroundColor:'#f4ead7',title:'StudyPet · 学习伙伴（低保真演示）',autoHideMenuBar:true,webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false}});
     lockNavigation(panel);
     panel.loadFile(path.join(rootDir,'renderer/study/panel.html'));
     panel.webContents.on('did-finish-load',()=>{sendState(panel);if(alive(panel))panel.webContents.send('study:navigate',pendingTarget);});

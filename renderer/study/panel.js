@@ -12,13 +12,15 @@
     savedReflectionId:null,allTasks:false,details:new Set(),draftTimer:null,draftPromise:null,queuedNavigation:null,pendingTarget:null};
   let state = null;
   const ai=window.StudyPetAI.create({api,onChange:()=>render(),onNotice:showNotice});
-  const cases=window.StudyPetCases.create({getState:()=>state,execute,openView:setView,onChange:render,onNotice:showNotice,flushAll:flushDrafts,isLocked:()=>ordinaryLocked(),onEditStep:openEditor});
+  const screenMemory=window.StudyPetScreen.create(api);
+  const cases=window.StudyPetCases.create({screenControls:screenMemory.controlsView,screenMemory:screenMemory.memoryView,getState:()=>state,execute,openView:setView,onChange:render,onNotice:showNotice,flushAll:flushDrafts,isLocked:()=>ordinaryLocked(),onEditStep:openEditor});
   const activeTask = () => state?.tasks.find(t=>t.id===state.activeTaskId);
   const unfinished = taskId => [...state.rounds].reverse().find(r=>r.taskId===taskId&&r.status!=='ended');
   const selectedStep = t => t?.steps.find(v=>v.id===t.currentStepId);
   const latestRound = taskId => [...state.rounds].reverse().find(r=>r.taskId===taskId);
   const draftForTask = t => state.intentDrafts.find(d=>d.taskId===t?.id);
   const materialPosition=t=>['external','document'].includes(t.materialMode)?t.material.position:window.OSLearningMaterial.position({taskId:t.id,tab:ui.materialTab});
+  const materialId=t=>['external','document'].includes(t.materialMode)?t.material.id:ui.materialTab;
   const ordinaryLocked = () => !!(ui.busy||ui.flowBusy||ui.closing);
   const tutorial = () => state?.runtime?.tutorial || null;
   // 没走完两个案例就不算“正式使用”：首页只显示引导。已有任务不会被删除，
@@ -27,6 +29,7 @@
   const disabled = safe => ordinaryLocked()&&!safe?' disabled':'';
   const button = (label,action,{primary=false,link=false,safe=false,attrs='',classes=''}={}) =>
     `<button type="button" data-action="${e(action)}" class="${primary?'primary ':''}${link?'link ':''}${classes}"${safe?' data-stop="true"':''}${disabled(safe)} ${attrs}>${e(label)}</button>`;
+  const materialLibrary=window.StudyPetMaterialLibrary.create({api,button,escape:e,onChange:render,onNotice:showNotice});
   const field = (label,id,model,key,value,{textarea=false,rows=3,placeholder='',max=5000}={}) =>
     `<div class="field"><label for="${id}">${e(label)}</label>${textarea?`<textarea id="${id}" data-model="${model}" data-field="${key}" rows="${rows}" maxlength="${max}" placeholder="${e(placeholder)}"${ordinaryLocked()?' readonly':''}>${e(value)}</textarea>`:`<input id="${id}" data-model="${model}" data-field="${key}" maxlength="${max}" value="${e(value)}" placeholder="${e(placeholder)}"${ordinaryLocked()?' readonly':''}>`}</div>`;
   function heading(title,subtitle,eyebrow='',pose='idle') {
@@ -55,7 +58,7 @@
     const r=unfinished(state.activeTaskId);
     document.querySelector('#record-state').textContent=state.prefs.recording?(state.prefs.recordingPaused?'模拟记录暂停':'模拟记录开启'):'模拟记录关闭';
     document.querySelector('#round-state').textContent=r?.status==='running'?'本轮进行中':r?.status==='paused'?'本轮已暂停':'慢慢开始就好';
-    const tab=ui.view==='case'?cases.navTab():ui.view==='preferences'?'preferences':ui.view==='tasks'?'tasks':['feedback','reflection'].includes(ui.view)?'feedback':'home';
+    const tab=ui.view==='case'?cases.navTab():['preferences','tasks','materials'].includes(ui.view)?ui.view:['feedback','reflection'].includes(ui.view)?'feedback':'home';
     for(const el of document.querySelectorAll('[data-nav]')){el.disabled=ui.closing;if(el.dataset.nav===tab)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');}
     const notice=document.querySelector('#notice');notice.hidden=!ui.notice;
     notice.innerHTML=ui.notice?`<span>${e(ui.notice)}</span>${button('收起提示','notice-dismiss',{link:true,safe:true})}`:'';
@@ -70,19 +73,19 @@
     const saved=preserve();
     for(const el of document.querySelectorAll('details[data-detail]')){if(el.open)ui.details.add(el.dataset.detail);else ui.details.delete(el.dataset.detail);}
     renderChrome();
-    const views={home:homeView,guide:guideView,plan:planView,study:studyView,resume:resumeView,tasks:tasksView,feedback:feedbackView,reflection:reflectionView,preferences:preferencesView,case:()=>cases.render()};
+    const views={home:homeView,guide:guideView,plan:planView,study:studyView,resume:resumeView,tasks:tasksView,materials:materialsView,feedback:feedbackView,reflection:reflectionView,preferences:preferencesView,case:()=>cases.render()};
     main.innerHTML=`<section class="page ${ui.view==='case'?'case-page':(!activeTask()?.caseId&&['guide','plan','resume','reflection','preferences'].includes(ui.view))?'narrow':''}" data-view="${e(ui.view)}">${ai.banner()}${cases.banner()}${ui.view==='case'?errorBox():''}${state.editorDraft&&!ui.editor?`<div class="resume-draft"><span>有一份尚未确认的编辑已暂存。</span>${button('继续上次编辑','resume-editor',{link:true})}</div>`:''}${(views[ui.view]||homeView)()}${ui.view==='feedback'&&activeTask()&&!activeTask().caseId?earlierDraftsView(activeTask().id):''}</section>`;
     overlay.innerHTML=ui.modal?modalView():ai.hasPreview()?ai.previewView():ui.editor?editorView():'';
     for(const el of document.querySelectorAll('details[data-detail]'))if(ui.details.has(el.dataset.detail))el.open=true;
     main.inert=!!(ui.modal||ui.editor||ai.hasPreview());
     document.querySelector('nav').inert=!!(ui.modal||ui.editor||ai.hasPreview());
-    ai.restoreSecret();
+    ai.restoreSecret();screenMemory.paintCrop();
     restore(saved);
     positionCoach();
   }
   // 新手引导的“指路”层：找到当前页面该点的按钮，画高亮框并放一个说明气泡。
   // 只提示、不拦截点击；按钮仍由用户自己按。
-  let coachKey='';
+  let coachKey='',coachTries=0,coachTimer=null;
   function removeCoach(){
     coachKey='';
     for(const id of ['coach-ring','coach-bubble'])document.getElementById(id)?.remove();
@@ -157,7 +160,7 @@
   function onboardingHome() {
     const x=tutorial(),done=!!x?.allDone,own=state.tasks.find(t=>!t.caseId);
     const first=!x?.cases?.hci?.done?1:2;
-    return `${heading('先用两个示例，学会这个应用的节奏','按 ① → ② 的顺序做。每个案例完成三步，页面上会用高亮框和箭头指出该点哪个按钮。','新手引导')}${errorBox()}
+    return `${heading('先用两个示例，学会这个应用的节奏','按 ① → ② 的顺序做。每个案例完成三步，页面上会用高亮框和箭头指出该点哪个按钮。','新手引导')}${errorBox()}${materialLibrary.entry()}
       <div class="card"><h2>引导进度</h2><p class="muted">两份演示材料都已在本地，不需要联网，也不会调用模型。走完以后，首页就不再拿演示案例当主入口。</p>
       <p class="small guide-order">顺序：<strong>① 先做「学习 HCI 课件」</strong>，再 <strong>② 做「梳理自动控制作业」</strong>。中途不想继续，可以随时跳过。</p>
       <div class="tutorial-track">${tutorialCaseCard('hci','学习 HCI 课件','课件学习 · 97 页',1,first===1)}${tutorialCaseCard('control','梳理自动控制作业','作业准备 · 2 页',2,first===2)}</div>
@@ -169,10 +172,11 @@
   function homeView() {
     const t=activeTask(),r=t&&unfinished(t.id),step=selectedStep(t);
     if(onboardingActive())return onboardingHome();
-    if(t?.caseId)return cases.home(t);
+    if(t?.caseId)return cases.home(t)+materialLibrary.entry();
     if(!t)return `${heading('今天想学点什么？','还没想清楚也可以，先从一句话开始。','开始学习')}${errorBox()}
       <div class="actions">${button('帮我找个起点','new-guide',{primary:true})}</div>
       <div class="actions">${button('我已有一步，直接写','new-direct',{link:true})}${button('看看暂存意向','go-tasks',{link:true})}</div>
+      ${materialLibrary.entry()}
       ${state.tasks.some(v=>v.caseId)?detail('tutorial-cases','新手教程案例 · 想再熟悉一遍',`${cases.chooser()}<p class="small">这些是演示材料，不算你自己的任务。</p>`):''}
       ${companion('不用一口气规划完整个任务。')}`;
     let title=r?.status==='running'?'返回本轮':t.checkpoint?'上次留在这里':'眼前的一小步';
@@ -180,7 +184,11 @@
     const action=r?.status==='running'?button('返回本轮','go-study',{primary:true}):t.status==='completed'?button('看看我的任务','go-tasks',{primary:true}):step?button(t.checkpoint?'核对后接着做':'从这一步开始',t.checkpoint?'go-resume':'start-current',{primary:true}):button('选择眼前小步','go-tasks',{primary:true});
     return `${heading(title,r?.status==='running'?'按自己的节奏继续；暂停和结束都由你决定。':'先看看位置和下一步，合适再继续。','开始学习',r?.status==='running'?'study':r?.status==='paused'?'rest':'idle')}${errorBox()}
       <div class="card sketch"><div class="meta-row"><span class="pill">${e(t.status==='completed'?'我已标为完成':r?.status==='paused'?'上次已暂停':'当前任务')}</span><span class="small">${e(t.title)}</span></div>${body}<div class="actions">${action}${r?.status==='running'?button('暂停并留点','pause-round',{link:true,safe:true}):''}${button('我的任务','go-tasks',{link:true})}</div></div>
+      ${materialLibrary.entry()}
       <div class="actions">${button('想学另一件事','new-guide',{link:true})}${button('自己写一句回顾','go-reflection',{link:true})}</div>${companion('位置不对可以改；是否继续，由你确认。',r?.status==='paused'?'rest':'idle')}`;
+  }
+  function materialsView() {
+    return `${heading('学习资料','在本机保存和打开自己的学习资料。')}${materialLibrary.view(activeTask())}`;
   }
   function ensureStartup() {
     if(ui.startup)return ui.startup;
@@ -188,24 +196,33 @@
     ui.startup=d?{...d,rev:0,savedRev:0}:{id:null,intent:'想复习操作系统的进程和线程，但总分不清',scope:'resources',title:'',firstStep:'',priorKnowledge:'',difficulty:'',successCheck:'',firstCheck:'',materialMode:'external',suggestions:[],status:'intent',rev:0,savedRev:-1};
     return ui.startup;
   }
+  function startupMaterial(d,canRemove=false) {
+    if(!d.materialLibraryId)return '';
+    const material=materialLibrary.get(d.materialLibraryId);
+    return `<div class="meta-row small"><span class="step-text">拆解资料 <strong>${e(material?.name||'已选择的本机资料')}</strong></span>${canRemove?button('移除课件','material-plan-remove',{link:true}):''}</div>`;
+  }
   function guideView() {
     const d=ensureStartup();
+    const priorExample=d.materialLibraryId?'例如，听过这个概念，但还不会举例':'例如：知道线程是什么，但总混淆资源归属';
     return `${heading('先说想学的事','先有一句话就够了。一起找出一个容易动手的小目标。','找个起点')}${errorBox()}
-      ${field('我的原话','intent','startup','intent',d.intent,{textarea:true,rows:3})}
-      ${detail('learning-background','可选：让建议更适合我',`${field('我已经知道什么 · 可不填','prior-knowledge','startup','priorKnowledge',d.priorKnowledge,{max:1000,placeholder:'例如：知道线程是什么，但总混淆资源归属'})}${field('哪里让我难以开始 · 可不填','learning-difficulty','startup','difficulty',d.difficulty,{max:1000,placeholder:'例如：不知道从哪里看起，想先弄清一个区别'})}`)}
-      <label class="checkline"><input type="checkbox" id="use-built-in"${d.materialMode==='os-example'?' checked':''}${disabled()}>使用内置的“线程资源归属”示例材料</label>
+      ${startupMaterial(d,true)}
+      ${field(d.materialLibraryId?'我想用这份课件学什么':'我的原话','intent','startup','intent',d.intent,{textarea:true,rows:3})}
+      ${detail('learning-background','可选：让建议更适合我',`${field('我已经知道什么 · 可不填','prior-knowledge','startup','priorKnowledge',d.priorKnowledge,{max:1000,placeholder:priorExample})}${field('哪里让我难以开始 · 可不填','learning-difficulty','startup','difficulty',d.difficulty,{max:1000,placeholder:'例如：不知道从哪里看起，想先弄清一个区别'})}`)}
+      ${d.materialLibraryId?'':`<label class="checkline"><input type="checkbox" id="use-built-in"${d.materialMode==='os-example'?' checked':''}${disabled()}>使用内置的“线程资源归属”示例材料</label>`}
       <div class="actions">${button('请 DeepSeek 帮我拆小','ai-plan',{primary:true})}${button('我自己写','direct-plan',{link:true})}</div>
-      ${detail('offline-start','或试试离线的操作系统示例',`<p class="small">固定示例，不调用模型。只适用于进程与线程这个知识点。</p><div class="choice-row">${button('先分清共享与独立资源','suggest-resources')}${button('先解释进程与线程的区别','suggest-concepts')}</div>`)}
+      ${d.materialLibraryId?'':detail('offline-start','或试试离线的操作系统示例',`<p class="small">固定示例，不调用模型。只适用于进程与线程这个知识点。</p><div class="choice-row">${button('先分清共享与独立资源','suggest-resources')}${button('先解释进程与线程的区别','suggest-concepts')}</div>`)}
       <div class="actions">${button('只存意向','save-intent',{link:true})}${button('返回','go-home',{link:true})}</div><div id="draft-state" class="draft-state">${draftStatus(d)}</div>${companion('只挑眼下的小结果，其他以后再说。')}`;
   }
   function planView() {
     const d=ensureStartup(),failed=ui.error?.action==='plan.confirm';
+    const checkExample=d.materialLibraryId?'例如，合上课件，用一个新例子解释这个概念':'例如：合上图解，说明全局变量与线程栈分别属于谁';
     return `${heading('先从这一小步试试','目标、首步和检验方式都由你来定。','候选 · 尚未加入计划')}${errorBox()}
+      ${startupMaterial(d)}
       <p class="ai-source">${d.aiSource?`DeepSeek · ${e(d.aiSource.model)} · 可修改的建议`:d.planWhy?'离线操作系统示例 · 固定内容':'我自己的草稿'}${d.planWhy?`<br>${e(d.planWhy)}`:''}</p>
       ${field('目标候选 · 可以改','plan-title','startup','title',d.title,{max:1000})}
       <div class="card sketch">${field('眼前首步 · 尚未确认','plan-step','startup','firstStep',d.firstStep,{textarea:true,rows:2,max:1000})}
       <div class="actions compact">${button('我来改','focus-first-step',{link:true})}${button('再拆小','refine-smaller',{link:true})}${button('换个起点','refine-other',{link:true})}</div></div>
-      <div class="plan-check">${field('这次如何检验自己懂了 · 可改可留空','plan-check','startup','successCheck',d.successCheck,{max:1000,placeholder:'例如：合上图解，说明全局变量与线程栈分别属于谁'})}</div>
+      <div class="plan-check">${field('这次如何检验自己懂了 · 可改可留空','plan-check','startup','successCheck',d.successCheck,{max:1000,placeholder:checkExample})}</div>
       ${d.firstCheck?detail('first-check','这一步的自检方式 · 可改',field('我怎么判断这一步做到了','first-check','startup','firstCheck',d.firstCheck,{max:1000})):''}
       ${detail('startup-suggestions',`另有 ${d.suggestions?.length||0} 条后续建议 · 还未加入计划`,d.suggestions?.length?`<ul class="candidate-list">${d.suggestions.map(v=>`<li>${e(v)}</li>`).join('')}</ul><p class="small">这些候选不会随首步一起加入。</p>`:'<p class="small">先做好眼前的一小步就够了。</p>')}
       <div class="actions">${button(failed?'重试保存并开始':'就从这一步开始','confirm-plan',{primary:true})}${button('先放这里','save-intent',{link:true})}${button('返回原话','go-guide',{link:true})}</div>
@@ -218,17 +235,19 @@
     const unavailable=!t.material.available||ui.error?.code==='MATERIAL_UNAVAILABLE';
     return `${heading('知道自己正在做什么',running?'先做眼前的一步。卡住时，可以换一个更容易检验的办法。':'按自己的节奏继续，开始与结束都由你决定。',t.materialMode==='external'?'我的学习材料':'操作系统 · 学习示例',running?'study':'idle')}
       <div class="learning-compass"><div><h2>我想弄清什么</h2><p>${e(t.title)}</p></div><div><h2>我现在做什么</h2><p>${e(step?.text||'这一步已由我标为完成，下一步由我选择')}</p></div><div><h2>我如何检验</h2><p>${e(t.successCheck||step?.check||'合上材料，用自己的话解释一句，再核对。')}</p>${step?.check&&step.check!==t.successCheck?`<p class="small">本步：${e(step.check)}</p>`:''}${button('调整目标或检验方式','edit-task',{link:true})}</div></div>
-      ${unavailable?`<div class="card sketch"><h2>材料没打开，本轮尚未恢复。</h2><p class="muted">你的任务和原来的轮次仍保留。换一份材料，或确认自己已找到。</p>${errorBox()}<div class="actions">${button('换一份材料','edit-material',{primary:true})}${button('我已自己找到','manual-ready')}${button('先不开始','go-home',{link:true})}</div></div>`:
+      ${unavailable?`<div class="card sketch"><h2>材料没打开，本轮尚未恢复。</h2><p class="muted">你的任务和原来的轮次仍保留。换一份材料，或确认自己已找到。</p>${errorBox()}<div class="actions">${button('换一份材料','edit-material',{primary:true})}${button('从资料库选择','go-materials')}${button('我已自己找到','manual-ready')}${button('先不开始','go-home',{link:true})}</div></div>`:
       `${errorBox()}<div class="meta-row"><span class="pill">${running?'本轮进行中':r?.status==='paused'?'本轮已暂停':'本轮尚未开始'}</span><span class="small">${e(t.material.label)} · ${e(t.material.position)}</span></div>
       <div class="actions study-actions">${running&&step?button('我完成这一步','complete-current-step',{primary:true}):step?button(ui.error?.action==='round.start'?'重试开始本轮':r?.status==='paused'?'继续本轮':'开始本轮','start-current',{primary:true}):button('自己选择下一步','go-tasks',{primary:true})}
       ${running?button('暂停并留点','pause-round',{link:true,safe:true}):''}${r?button('结束这一轮','end-round',{link:true,safe:true}):''}${button(running?'阶段自检':'自己回顾','go-reflection',{link:true})}</div>
+      ${running?screenMemory.controlsView():''}
       ${materialFrame(t)}
       ${!step?'<p class="scope">这一步完成了，任务仍由你管理。候选建议不会自动变成下一步。</p>':''}
-      ${detail('material-options','材料或位置不对？',`<div class="actions compact">${button('更换材料','edit-material',{link:true})}${button('核对位置','go-resume',{link:true})}</div>`)}
+      ${detail('material-options','材料或位置不对？',`<div class="actions compact">${button(t.material.libraryId?'修改资料名称或位置':'更换材料','edit-material',{link:true})}${button('核对位置','go-resume',{link:true})}</div>`)}
       ${companion('是否完成，由你确认。','study')}`}`;
   }
   function materialFrame(t) {
-    if(t.materialMode==='external')return `<div class="material-shell"><div class="material-head">${e(t.material.label)} · 由我自己准备</div><div class="external-material"><h2>回到自己的教材、笔记或练习</h2><p>${e(t.material.position)}</p><p class="muted">StudyPet 保留目标与眼前一步。按自己的方式学习，想核对理解时再回来写一句。</p><p class="small">没有读取你的文件或其他窗口。AI 只看到你确认发送的文字。</p></div></div>`;
+    if(t.material.libraryId)return `<div class="material-shell"><div class="material-head">已关联的本机资料</div><div class="external-material attached-material"><h2>${e(t.material.label)}</h2><p>${e(t.material.position)}</p><div class="actions compact">${materialLibrary.openButton(t.material.libraryId,{primary:true})}${button('查看资料库','go-materials',{link:true})}</div></div></div>`;
+    if(t.materialMode==='external')return `<div class="material-shell"><div class="material-head">${e(t.material.label)} · 由我自己准备</div><div class="external-material"><h2>回到自己的教材、笔记或练习</h2><p>${e(t.material.position)}</p><p class="muted">StudyPet 保留目标与眼前一步。按自己的方式学习，想核对理解时再回来写一句。</p><div class="actions compact">${button('从资料库选择','go-materials')}</div></div></div>`;
     const tab=ui.materialTab||t.material.id;
     return `<div class="material-shell"><div class="material-tabs" role="tablist" aria-label="学习材料"><button type="button" role="tab" data-action="material-practice" aria-selected="${tab==='practice'}"${disabled()}>进程与线程图解</button><button type="button" role="tab" data-action="material-tutorial" aria-selected="${tab==='tutorial'}"${disabled()}>资源分类自测</button></div><div class="material-head">操作系统 · 同一进程内线程资源归属 · 本地学习示例</div>${window.OSLearningMaterial.render({taskId:t.id,tab,disabled:ordinaryLocked()})}</div>`;
   }
@@ -244,7 +263,7 @@
     return `${heading('上次留在这里','先核对，再接着做。改位置会先回到这里预览。','接续学习','rest')}${errorBox()}
       <div class="card"><h3>原来确认的位置</h3><p class="small">${e(t.material.label)}</p><p class="lead">${e(t.checkpoint?.position||t.material.position)}</p><p>${e(t.checkpoint?.nextAction||selectedStep(t)?.text||'下一步还没选')}</p><p class="small">${e(t.checkpoint?.source||'来自当前材料位置')}</p></div>
       ${c.changed?`<div class="card sketch"><div class="meta-row"><span class="pill">新的候选 · 还未覆盖旧位置</span></div><p class="lead">${e(c.position)}</p><p>${e(c.nextAction)}</p></div>`:''}
-      <div class="actions">${button('就接着这里','confirm-checkpoint',{primary:true})}${button('改一下位置','edit-checkpoint',{link:true})}${button('稍后','go-home',{link:true})}</div><p class="scope">按下“就接着这里”才确认位置；原来已暂停的本轮会接着进行。</p>${companion('书签不必完全正确，你可以先修正。','rest')}`;
+      <div class="actions">${button('就接着这里','confirm-checkpoint',{primary:true})}${t.material.libraryId?materialLibrary.openButton(t.material.libraryId):''}${button('改一下位置','edit-checkpoint',{link:true})}${button('稍后','go-home',{link:true})}</div><p class="scope">按下“就接着这里”才确认位置；原来已暂停的本轮会接着进行。</p>${companion('书签不必完全正确，你可以先修正。','rest')}`;
   }
   function tasksView() {
     const t=activeTask(),drafts=state.intentDrafts.filter(d=>d.status!=='confirmed');
@@ -260,7 +279,9 @@
     const d=draftForTask(t);
     const stepHtml=t.steps.map((v,i)=>`<li class="step-item${v.completed?' done':''}${v.id===t.currentStepId?' current':''}"><span class="step-index">${v.completed?'✓':i+1}</span><div class="grow"><div class="step-text">${e(v.text)}</div>${v.id===t.currentStepId?'<span class="small">眼前一步</span>':''}<div class="actions compact">${button('改写','edit-step',{link:true,attrs:`data-id="${e(v.id)}"`})}${v.completed?button('撤回这步完成','reopen-step',{link:true,attrs:`data-id="${e(v.id)}"`}):`${v.id!==t.currentStepId?button('选为眼前一步','select-step',{link:true,attrs:`data-id="${e(v.id)}"`}):''}${button('我完成了','complete-step',{link:true,attrs:`data-id="${e(v.id)}"`})}`}${i?button('往前','step-up',{link:true,attrs:`data-id="${e(v.id)}"`}):''}${i<t.steps.length-1?button('往后','step-down',{link:true,attrs:`data-id="${e(v.id)}"`}):''}</div></div></li>`).join('');
     const candidates=d?.suggestions?.map((v,i)=>`<div class="candidate"><p>${e(v)}</p>${button('改好后加入','accept-suggestion',{link:true,attrs:`data-index="${i}" data-id="${e(d.id)}"`})}</div>`).join('');
-    return `<div class="card sketch"><div class="meta-row"><span class="pill">当前任务</span></div><h2>${e(t.title)}</h2><div class="actions compact">${button('改任务名称','edit-task',{link:true})}${t.status==='completed'||t.status==='parked'?button(t.status==='completed'?'撤回任务完成':'重新取出','reopen-task',{link:true}):button('暂放任务','park-task',{link:true,safe:true})}${t.status!=='completed'?button('我确认任务完成','complete-task',{link:true,safe:true}):''}${button('删除任务','delete-task',{link:true})}</div><hr><h3>已确认的小步</h3><ol class="step-list">${stepHtml||'<li class="muted">还没有小步。</li>'}</ol><div class="actions">${button('添加一条小步','new-step',{primary:true})}</div>${candidates?detail('task-candidates',`未接受候选 · ${d.suggestions.length} 条`,`${candidates}<p class="small">每条都需单独保存，不会自动开始。</p>`):''}</div>`;
+    const review=t.status==='completed'?button('查看任务回顾','go-feedback',{link:true}):'';
+    const recapNote=t.status==='completed'?'':'<p class="small">如果已授权窗口记录并配置 DeepSeek，完成任务后会用已保存的过程文字生成回顾。</p>';
+    return `<div class="card sketch"><div class="meta-row"><span class="pill">当前任务</span></div><h2>${e(t.title)}</h2><div class="actions compact">${button('改任务名称','edit-task',{link:true})}${t.status==='completed'||t.status==='parked'?button(t.status==='completed'?'撤回任务完成':'重新取出','reopen-task',{link:true}):button('暂放任务','park-task',{link:true,safe:true})}${t.status!=='completed'?button('我确认任务完成','complete-task',{link:true,safe:true}):''}${review}${button('删除任务','delete-task',{link:true})}</div>${recapNote}<hr><h3>已确认的小步</h3><ol class="step-list">${stepHtml||'<li class="muted">还没有小步。</li>'}</ol><div class="actions">${button('添加一条小步','new-step',{primary:true})}</div>${candidates?detail('task-candidates',`未接受候选 · ${d.suggestions.length} 条`,`${candidates}<p class="small">每条都需单独保存，不会自动开始。</p>`):''}</div>`;
   }
   function emptyTask(title) {return `${heading(title,'先有一项你自己的学习任务，就可以回来继续。')}${onboardingActive()?'<p class="small">先走完新手引导的两份演示材料，再创建自己的任务。</p>':button('去写学习意向','new-guide',{primary:true})}`;}
   function feedbackView() {
@@ -269,7 +290,7 @@
     const events=state.events.filter(v=>v.taskId===t.id),visible=events.filter(v=>!v.hidden);
     const refs=state.reflections.filter(r=>r.taskId===t.id),latest=refs.at(-1);
     const seed=events.some(v=>v.source==='seed'),sim=events.some(v=>v.source==='simulation');
-    return `${heading('回看过程，写自己的理解',t.title,'学习反馈','review')}${errorBox()}
+    return `${heading('回看过程，写自己的理解',t.title,'学习反馈','review')}${errorBox()}${screenMemory.memoryView(t)}
       ${refs.some(r=>r.id===ui.savedReflectionId&&r.taskId===t.id)?'<div class="saved"><span class="mark">✓</span><strong>回顾已保存</strong><span class="small">下一步仍只是意向。</span></div>':''}
       <div class="split wide-left"><div class="card"><h2>过程线索</h2>${seed?'<p class="evidence-note">预置示例记录，非电脑监测结果</p>':''}${sim?'<p class="evidence-note">本轮模拟记录 · 仅来自图解与自测切换</p>':''}
       ${visible.length?`<p class="small">共 ${visible.length} 条可见线索${visible.filter(v=>v.inaccurate).length?`，其中 ${visible.filter(v=>v.inaccurate).length} 条已标为不准确`:''}。这些记录只描述操作，不判断原因或掌握程度。</p><ol class="timeline">${visible.map(eventView).join('')}</ol>`:'<div class="empty"><p>这次没有过程记录，也可以直接写一句自己的理解。</p></div>'}
@@ -332,7 +353,7 @@
     const p=state.prefs,f=state.focus,watch=state.runtime?.watch,tut=tutorial();
     const tutorialDone=!!tut?.completedAt,tutorialCount=tut?['hci','control'].filter(k=>tut.cases?.[k]?.done).length:0;
     const watchText=!f.enabled?'当前关闭':watch?.running?'正在读取前台窗口':(watch?.label||'本轮开始学习后才会读取');
-    return `${heading('由我决定怎样辅助','AI 辅助、记录、邀请和专注提醒分别设置。','设置')}${errorBox()}${ai.settingsView(ordinaryLocked())}
+    return `${heading('由我决定怎样辅助','AI 辅助、记录、邀请和专注提醒分别设置。','设置')}${errorBox()}${ai.settingsView(ordinaryLocked())}${screenMemory.settingsView()}
       ${state.runtime.pendingSave?`<div class="error"><p>停止已生效，还有一项停止状态待保存。</p><div class="actions compact">${button('重试保存停止状态','retry-persistence',{safe:true})}</div></div>`:''}
       <div class="card"><h2>新手引导</h2><div class="setting"><p class="setting-help">${tutorialDone?(tut?.skipped?'已跳过新手引导，首页直接进入正式使用。':'已完成两个演示案例，首页直接进入正式使用。'):'当前进度：两个案例中已走完 '+tutorialCount+' 个。每个案例需要“采用大纲 → 完成一小步 → 保存一块回顾”。'}</p></div><div class="actions compact">${button('重新走一遍新手引导','onboarding-reset',{link:true})}</div><p class="small">只重置引导状态，已确认的任务、回顾和记录都保留。</p></div>
       <div class="card"><h2>本地模拟记录</h2><div class="setting"><label class="checkline"><input type="checkbox" id="pref-recording" data-pref="recording" ${p.recording?'checked':''}>允许本地模拟记录</label><p class="setting-help">只记录本轮在这里切换图解与自测的操作。桌面活动见下方“专注提醒”，两者分开保存。</p>${p.recording?`<div class="actions compact">${button(p.recordingPaused?'继续模拟记录':'暂停模拟记录','toggle-recording-pause',{safe:!p.recordingPaused,link:true})}${button('关闭模拟记录','stop-recording',{safe:true,link:true})}</div>`:''}</div><p class="small">关闭或暂停记录不会暂停学习，也不影响自己写回顾。已保存的历史线索仍可查看、修正或删除。</p></div>
@@ -344,13 +365,13 @@
 
   function editorView() {
     const x=ui.editor,t=state.tasks.find(v=>v.id===x.taskId);
-    const titles={task:'改任务名称',step:x.fromReflectionId?'把自己的下一步加入计划':x.fromDraftId?'接受一条候选小步':x.stepId?'改写这条小步':'添加一条小步',checkpoint:'改一下接续位置',material:'更换学习材料',event:'写下我的解释'};
+    const titles={task:'改任务名称',step:x.fromReflectionId?'把自己的下一步加入计划':x.fromDraftId?'接受一条候选小步':x.stepId?'改写这条小步':'添加一条小步',checkpoint:'改一下接续位置',material:t?.material.libraryId?'修改资料名称或位置':'更换学习材料',event:'写下我的解释'};
     const labels={task:'保存名称',step:'保存小步',checkpoint:'用这个位置',material:'保存材料',event:'保存解释'};
     let fields='';
     if(x.kind==='task')fields=field('任务名称','editor-title','editor','title',x.title,{max:1000})+field('如何检验 · 可不填','editor-task-check','editor','successCheck',x.successCheck,{max:1000});
     if(x.kind==='step')fields=`${x.fromReflectionId?'<p class="small">来自你保存的下一步意向。请再确认一次小步文字。</p>':''}${x.fromDraftId?'<p class="small">这是一条尚未接受的建议，保存后才会加入正式小步。</p>':''}${field('小步内容','editor-step','editor','text',x.text,{textarea:true,rows:3,max:1000})}${field('这一步如何自检 · 可不填','editor-step-check','editor','check',x.check,{max:1000})}<p class="scope">只保存这一条小步；不会自动选中、开始新轮或完成任务。</p>`;
     if(x.kind==='checkpoint')fields=`<label>原来确认的位置</label><div class="readonly">${e(t?.checkpoint?.position||t?.material.position)}\n${e(t?.checkpoint?.nextAction||selectedStep(t)?.text||'')}</div><hr>${field('新的位置候选','editor-position','editor','position',x.position,{max:1000})}${field('接着做什么','editor-next-action','editor','nextAction',x.nextAction,{textarea:true,rows:3,max:1000})}<p class="scope">这里只更新接续预览。回到预览按“就接着这里”才覆盖旧位置。</p>`;
-    if(x.kind==='material')fields=`${t?.materialMode==='external'?'<p class="small">填写自己打开的资料名称和位置。这里只保留书签，不读取文件。</p>':`<div class="field"><label for="editor-material">选择本地演示材料</label><select id="editor-material" data-model="editor" data-field="materialId"><option value="practice"${x.materialId==='practice'?' selected':''}>进程与线程图解</option><option value="tutorial"${x.materialId==='tutorial'?' selected':''}>资源分类自测</option></select></div>`}${field('材料名称','editor-material-label','editor','label',x.label,{max:200})}${field('打开后的参考位置','editor-material-position','editor','position',x.position,{max:1000})}<p class="scope">只替换本任务的材料引用。修复材料后可继续原来的暂停轮次。</p>`;
+    if(x.kind==='material')fields=`${t?.materialMode==='external'?(t.material.libraryId?'<p class="small">填写这个任务中显示的资料名称和书签位置。</p>':'<p class="small">填写自己打开的资料名称和位置。这里只保留书签，不读取文件。</p>'):`<div class="field"><label for="editor-material">选择本地演示材料</label><select id="editor-material" data-model="editor" data-field="materialId"><option value="practice"${x.materialId==='practice'?' selected':''}>进程与线程图解</option><option value="tutorial"${x.materialId==='tutorial'?' selected':''}>资源分类自测</option></select></div>`}${field('材料名称','editor-material-label','editor','label',x.label,{max:200})}${field('打开后的参考位置','editor-material-position','editor','position',x.position,{max:1000})}<p class="scope">修复材料后可继续原来的暂停轮次。</p>`;
     if(x.kind==='event')fields=`<label>原始线索 · 只读</label><div class="readonly">${e(x.time)} · ${e(x.observation)}</div><p class="small">${x.source==='seed'?'预置示例记录，非电脑监测结果':'本轮模拟记录'}</p>${field('我的解释','editor-explanation','editor','explanation',x.explanation,{textarea:true,rows:4})}<p class="scope">只保存自己的解释，不改变原始线索。</p>`;
     const label=x.failed?`重试${labels[x.kind]}`:labels[x.kind];
     return `<div class="scrim drawer-scrim"><section class="drawer" role="dialog" aria-modal="true" aria-labelledby="editor-heading"><div class="drawer-head"><h2 id="editor-heading">${e(titles[x.kind])}</h2>${button('×','stash-editor',{link:true,attrs:'aria-label="暂存并收起编辑"'})}</div><div class="drawer-body">${errorBox()}${fields}</div><div class="drawer-foot"><div class="actions">${button(label,'save-editor',{primary:true,attrs:'id="editor-save"'})}${button('先暂存收起','stash-editor',{link:true})}${button('取消','cancel-editor',{link:true,attrs:'id="editor-cancel"'})}</div></div></section></div>`;
@@ -382,12 +403,20 @@
     if(!ui.busy&&!ui.flowBusy&&!ui.closing&&ui.queuedNavigation){const work=ui.queuedNavigation;ui.queuedNavigation=null;queueMicrotask(()=>work());}
   }
   function setView(target,{resetScroll=true}={}) {
-    ui.view=['home','guide','plan','study','resume','tasks','feedback','reflection','preferences','case'].includes(target)?target:'home';
+    const enteringMaterials=target==='materials'&&ui.view!==target;
+    ui.view=['home','guide','plan','study','resume','tasks','materials','feedback','reflection','preferences','case'].includes(target)?target:'home';
     if(ui.view==='reflection'&&!activeTask()?.caseId)ensureReflection();
     if(ui.view==='reflection'&&activeTask()?.caseId)cases.prepareReview();
-    if(ui.view==='guide'||ui.view==='plan')ensureStartup();
+    if(ui.view==='guide'||ui.view==='plan'){
+      const {materialLibraryId}=ensureStartup();
+      if(materialLibraryId&&!materialLibrary.get(materialLibraryId))void materialLibrary.info(materialLibraryId).then(render);
+    }
     if(ui.view==='study'&&activeTask())ui.materialTab=activeTask().material.id;
     render();if(resetScroll)main.scrollTop=0;positionCoach({scroll:true});setContext();
+    if(ui.view==='materials'){
+      if(enteringMaterials)main.focus({preventScroll:true});
+      void materialLibrary.load();
+    }
   }
   function scheduleDraft() {
     clearTimeout(ui.draftTimer);
@@ -396,7 +425,8 @@
   async function saveStartup() {
     const d=ui.startup;if(!d||d.status==='confirmed'||d.savedRev===d.rev&&d.id)return true;
     const rev=d.rev;
-    const result=await execute('draft.startup',{...(d.id?{draftId:d.id}:{newDraft:true}),intent:d.intent,scope:d.scope,title:d.title,firstStep:d.firstStep,priorKnowledge:d.priorKnowledge||'',difficulty:d.difficulty||'',successCheck:d.successCheck||'',firstCheck:d.firstCheck||'',materialMode:d.materialMode||'os-example',status:d.status},{critical:false,keepError:true});
+    const result=await execute('draft.startup',{...(d.id?{draftId:d.id}:{newDraft:true}),intent:d.intent,scope:d.scope,title:d.title,firstStep:d.firstStep,priorKnowledge:d.priorKnowledge||'',difficulty:d.difficulty||'',successCheck:d.successCheck||'',firstCheck:d.firstCheck||'',materialMode:d.materialMode||'os-example',status:d.status,
+      ...(typeof d.materialLibraryId==='string'?{materialLibraryId:d.materialLibraryId}:{})},{critical:false,keepError:true});
     if(!result.ok)return false;
     const saved=result.state.intentDrafts.find(v=>v.id===result.state.startupDraftId);
     if(saved&&ui.startup===d){d.id=saved.id;d.savedRev=rev;d.suggestions=[...(saved.suggestions||[])];}
@@ -515,13 +545,16 @@
     if(x.kind==='material'&&x.resumeAfter)await startRound();
     return true;
   }
-  async function newStartup(direct=false) {
-    if(!await flushDrafts()){failedTransition(()=>newStartup(direct));return;}
-    ui.startup={id:null,intent:direct?'':'想复习操作系统的进程和线程，但总分不清',scope:'resources',title:'',firstStep:'',priorKnowledge:'',difficulty:'',successCheck:'',firstCheck:'',materialMode:'external',suggestions:[],status:direct?'candidate':'intent',rev:0,savedRev:-1};
+  async function newStartup(direct=false,material) {
+    if(!await flushDrafts()){failedTransition(()=>newStartup(direct,material));return;}
+    ui.startup={id:null,intent:direct||material?'':'想复习操作系统的进程和线程，但总分不清',scope:'resources',title:'',firstStep:'',priorKnowledge:'',difficulty:'',successCheck:'',firstCheck:'',materialMode:'external',
+      ...(material?{materialLibraryId:material.id}:{}),suggestions:[],status:direct?'candidate':'intent',rev:0,savedRev:-1};
     ui.error=null;setView(direct?'plan':'guide');scheduleDraft();
+    if(material)document.querySelector('#intent')?.focus({preventScroll:true});
   }
   async function suggestStartup(scope) {
-    const d=ensureStartup();d.scope=scope;d.rev++;
+    const d=ensureStartup();if(d.materialLibraryId)return;
+    d.scope=scope;d.rev++;
     if(!await flushDrafts())return;
     const result=await execute('draft.suggest',{draftId:d.id,intent:d.intent,scope});
     if(result.ok){const saved=result.state.intentDrafts.find(v=>v.id===d.id);Object.assign(d,saved,{rev:0,savedRev:0});setView('plan');}
@@ -529,7 +562,7 @@
   async function refineStartup(kind) {
     if(ai.ready())return requestAIPlan(kind);
     const d=ensureStartup();if(!await flushDrafts())return;
-    if(d.materialMode==='external'){showNotice('可以直接改写首步；配置 DeepSeek 后，也能请它再拆小。');document.querySelector('#plan-step')?.focus();return;}
+    if(d.materialLibraryId||d.materialMode==='external'){showNotice('可以直接改写首步；配置 DeepSeek 后，也能请它再拆小。');document.querySelector('#plan-step')?.focus();return;}
     const result=await execute('draft.refine',{draftId:d.id,kind});
     if(result.ok){const saved=result.state.intentDrafts.find(v=>v.id===d.id);Object.assign(d,saved,{rev:0,savedRev:0});render();}
   }
@@ -564,8 +597,13 @@
     const d=ensureStartup();if(!d.intent.trim())return fail('先用一句话说说自己想学什么。');
     if(!await flushDrafts())return;
     const expected=Object.fromEntries(['intent','title','firstStep','priorKnowledge','difficulty','successCheck','materialMode'].map(k=>[k,d[k]||''])),rev=d.rev;
+    const materialId=d.materialLibraryId;
+    if(typeof materialId==='string')expected.materialLibraryId=materialId;
     const valid=()=>!ui.closing&&ui.startup===d&&d.rev===rev&&['guide','plan'].includes(ui.view)&&d.status!=='confirmed';
-    ai.open({kind:'plan',context:{intent:d.intent,priorKnowledge:d.priorKnowledge||'',difficulty:d.difficulty||'',goal:d.title,action:d.firstStep,successCheck:d.successCheck||'',materialMode:d.materialMode||'os-example',variant},valid,apply:async response=>{
+    const material=materialId?await materialLibrary.info(materialId):null;
+    if(!valid())return;
+    if(materialId&&!material)return fail('暂时无法读取这份课件。可重试，或从资料库重新选择。');
+    ai.open({kind:'plan',draftId:d.id,material:material?{id:material.id,name:material.name}:null,context:{intent:d.intent,priorKnowledge:d.priorKnowledge||'',difficulty:d.difficulty||'',goal:d.title,action:d.firstStep,successCheck:d.successCheck||'',materialMode:d.materialMode||'external',variant},valid,apply:async response=>{
       if(!await flushDrafts()||!valid())return;
       const result=await execute('draft.aiCandidate',{draftId:d.id,expected,result:response.result,source:{...response.source,requestId:response.requestId}});
       if(result.ok&&valid()){Object.assign(d,result.state.intentDrafts.find(v=>v.id===d.id),{rev:0,savedRev:0});setView('plan');showNotice('DeepSeek 建议已放入候选，确认前不会成为正式任务。');}
@@ -606,7 +644,7 @@
     if(await ai.handle(action))return;
     if(['task-select','delete-task','load-startup','load-resume','load-reflection','pause-round','end-round','confirm-plan','save-reflection','complete-current-step','complete-task'].includes(action))ai.cancel();
     if(action.startsWith('os-')&&t&&window.OSLearningMaterial.handle(action,el,t.id)){render();return;}
-    const routes={'go-home':'home','go-guide':'guide','go-study':'study','go-resume':'resume','go-tasks':'tasks','go-feedback':'feedback','go-reflection':'reflection'};
+    const routes={'go-home':'home','go-guide':'guide','go-study':'study','go-resume':'resume','go-tasks':'tasks','go-materials':'materials','go-feedback':'feedback','go-reflection':'reflection'};
     if(routes[action]){if(action==='go-reflection'&&ui.reflection?.historyEdit){if(!await flushDrafts())return;ui.reflection=null;}await navigate(routes[action],{fromAction:true});return;}
     switch(action) {
       case 'show-all-tasks':if(await flushDrafts()){ui.allTasks=true;setView('tasks');}break;
@@ -627,8 +665,26 @@
       case 'start-current':await startRound();break;
       case 'manual-ready':await startRound(true);break;
       case 'material-practice':case 'material-tutorial':{const material=action==='material-practice'?'practice':'tutorial';if(ui.materialTab!==material){ui.materialTab=material;render();await execute('demo.event',{material},{critical:false,keepError:true});}break;}
-      case 'pause-round':{const result=await execute('round.pause',{taskId:t?.id,materialId:ui.materialTab,position:materialPosition(t)});if(result.ok){ui.resume=null;setView('home');showNotice('本轮已暂停，位置和下一步已留下。');}break;}
-      case 'end-round':{const result=await execute('round.end',{taskId:t?.id,materialId:ui.materialTab,position:materialPosition(t)});if(result.ok){ui.resume=null;if(ui.reflection?.historyEdit)ui.reflection=null;const d=ensureReflection();if(d.phase!=='end'){d.phase='end';d.proposal=null;d.rev++;scheduleDraft();}setView('reflection');showNotice('这一轮已结束。可以留一句自己的理解，也可以跳过。');}break;}
+      case 'pause-round':{const result=await execute('round.pause',{taskId:t?.id,materialId:materialId(t),position:materialPosition(t)});if(result.ok){ui.resume=null;setView('home');showNotice('本轮已暂停，位置和下一步已留下。');}break;}
+      case 'end-round':{const result=await execute('round.end',{taskId:t?.id,materialId:materialId(t),position:materialPosition(t)});if(result.ok){ui.resume=null;if(ui.reflection?.historyEdit)ui.reflection=null;const d=ensureReflection();if(d.phase!=='end'){d.phase='end';d.proposal=null;d.rev++;scheduleDraft();}setView('reflection');showNotice('这一轮已结束。可以留一句自己的理解，也可以跳过。');}break;}
+      case 'material-import':if(await materialLibrary.importFile()&&ui.view!=='materials')await navigate('materials',{fromAction:true});break;
+      case 'material-open':await materialLibrary.open(id);break;
+      case 'material-retry':await materialLibrary.load();break;
+      case 'material-attach':{const next=await materialLibrary.attach(t,id);if(next){state=next;ui.resume=null;ui.error=null;}break;}
+      case 'material-plan':{
+        const material=materialLibrary.get(id);
+        if(material)await newStartup(false,material);
+        else showNotice('这份课件暂时无法读取，请刷新资料库后重试。');
+        break;
+      }
+      case 'material-plan-remove':{
+        const d=ensureStartup();if(!d.materialLibraryId)break;
+        ai.cancel();ai.closePreview();
+        Object.assign(d,{materialLibraryId:'',materialMode:'external',planWhy:'',aiSource:null,suggestions:[],suggestionChecks:{},rev:d.rev+1});
+        ui.error=null;render();scheduleDraft();
+        document.querySelector('#intent')?.focus({preventScroll:true});
+        break;
+      }
       case 'complete-current-step':{const result=await execute('step.complete',{taskId:t.id});if(result.ok)showNotice('这一小步已由你标为完成；任务还没有被标为完成。');break;}
       case 'confirm-checkpoint':{const c=ensureResume(t);const result=await execute('checkpoint.confirm',{taskId:t.id,position:c.position,nextAction:c.nextAction});if(result.ok){c.changed=false;setView('study');await startRound();}break;}
       case 'edit-checkpoint':{const c=ensureResume(t);openEditor({kind:'checkpoint',position:c.position,nextAction:c.nextAction});break;}
@@ -696,12 +752,16 @@
     if(!el||el.disabled)return;
     const action=el.dataset.action;if(runningActions.has(action))return;
     if((ui.flowBusy||ui.closing)&&!el.hasAttribute('data-stop'))return;
+    const originView=ui.view;
     runningActions.add(action);
     ui.flowBusy++;
     const work=handle(action,el);render();
     work.catch(error=>fail('这次操作没有完成，输入仍保留。可以重试。',action)).finally(()=>{
       runningActions.delete(action);ui.flowBusy--;render();
       if(ui.modal&&!overlay.contains(document.activeElement))document.querySelector('#modal-cancel')?.focus({preventScroll:true});
+      if(el.id.startsWith('material-')&&ui.view===originView&&document.activeElement===document.body){
+        (document.getElementById(el.id)||document.getElementById('material-import-library'))?.focus({preventScroll:true});
+      }
       drainTransition();
     });
   });
@@ -726,7 +786,7 @@
     const el=event.target;
     if(el.dataset.caseStart||el.dataset.casePrerequisite){cases.change(el).catch(()=>fail('这次选择尚未保存，可以重试。'));return;}
     if(ai.input(el))return;
-    if(el.id==='use-built-in'){const d=ensureStartup();if(ordinaryLocked()){el.checked=d.materialMode==='os-example';return;}ai.cancel();d.materialMode=el.checked?'os-example':'external';d.rev++;scheduleDraft();return;}
+    if(el.id==='use-built-in'){const d=ensureStartup();if(ordinaryLocked()||d.materialLibraryId){el.checked=d.materialMode==='os-example';return;}ai.cancel();d.materialMode=el.checked?'os-example':'external';d.rev++;scheduleDraft();return;}
     if(el.id==='bad-proposal'){if(ui.closing){el.checked=ui.badProposal;return;}ui.badProposal=el.checked;return;}
     if(el.dataset.pref){
       const key=el.dataset.pref,value=el.checked;
@@ -762,7 +822,7 @@
   main.addEventListener('scroll',()=>{if(coachFrame)return;coachFrame=requestAnimationFrame(()=>{coachFrame=null;positionCoach({scroll:false});});},{passive:true});
   window.addEventListener('resize',()=>positionCoach({scroll:false}));
   if(!api){main.innerHTML='<div class="error">学习面板暂时没有连接成功。请重新从 StudyPet 打开。</div>';return;}
-  ai.init();
+  ai.init();screenMemory.init();
   api.onState(next=>{
     state=next;render();
     drainTransition();

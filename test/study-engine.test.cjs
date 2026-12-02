@@ -181,3 +181,24 @@ test('确认检查点或删除所属任务时清理对应编辑草稿',async()=>
  const {engine:e}=await setup();const t=await start(e);await act(e,'editor.draft',{mode:'checkpoint',taskId:t.id,fields:{position:'03:20',nextAction:'检查连接目标'},returnView:'resume'});await act(e,'checkpoint.confirm',{position:'03:20',nextAction:'检查连接目标'});assert.equal(e.snapshot().editorDraft,null);
  await act(e,'editor.draft',{mode:'step',taskId:t.id,fields:{text:'尚未确认的修改'},returnView:'tasks'});await act(e,'task.delete',{taskId:t.id});assert.equal(e.snapshot().editorDraft,null);
 });
+
+test('挂接本地资料后可开始学习，换页和重启保留资料编号', async()=>{
+ const {engine:e,stored}=await setup();
+ const draft=await act(e,'draft.startup',{intent:'读我准备的课件',title:'数据通信',firstStep:'看第一页',materialMode:'external',status:'candidate'});
+ const id=draft.state.startupDraftId;
+ await act(e,'plan.confirm',{draftId:id});
+ const task=current(e.snapshot());
+ const libraryId='11111111-1111-4111-8111-111111111111';
+ await act(e,'material.attach',{taskId:task.id,libraryId,name:'计算机网络.pptx',format:'pptx'});
+ assert.equal(current(e.snapshot()).material.libraryId,libraryId);
+ assert.equal(current(e.snapshot()).material.label,'计算机网络.pptx');
+ await act(e,'round.start',{taskId:task.id});
+ await act(e,'round.pause',{taskId:task.id,materialId:'tutorial',position:'第 3 页'});
+ assert.equal(current(e.snapshot()).material.libraryId,libraryId);
+ await act(e,'material.replace',{taskId:task.id,id:'practice',label:'网络课件',position:'第 3 页'});
+ const {engine:reopen}=await setup(stored());
+ assert.equal(current(reopen.snapshot()).material.libraryId,libraryId);
+ assert.equal(current(reopen.snapshot()).material.position,'第 3 页');
+ assert.equal(current(reopen.snapshot()).materialMode,'external');
+ assert.equal(reopen.snapshot().rounds[0].status,'paused');
+});

@@ -6,7 +6,7 @@ const clone = value=>JSON.parse(JSON.stringify(value));
 const text = (value,max=5000)=>typeof value==='string'?value.trim().slice(0,max):'';
 function issue(message,code='INVALID_INPUT') {const error=Error(message);error.code=code;return error;}
 
-function createStudyEngine({read=async()=>null,write=async()=>{},now=()=>new Date().toISOString(),onChange=()=>{}}={}) {
+function createStudyEngine({read=async()=>null,write=async()=>{},now=()=>new Date().toISOString(),onChange=()=>{},getMaterial=async()=>null}={}) {
   let state=emptyState();
   let runtime={error:null,pendingSave:false,failNext:null,view:'home'};
   let queue=Promise.resolve();
@@ -42,10 +42,15 @@ function createStudyEngine({read=async()=>null,write=async()=>{},now=()=>new Dat
   function stopRound(s,r,ended=false) {if(!r)return; r.status=ended?'ended':'paused';if(ended)r.endedAt=stamp();else r.pausedAt=stamp();const t=s.tasks.find(x=>x.id===r.taskId);if(t){t.checkpoint=checkpoint(t);const m=t.modules?.find(m=>m.id===t.currentModuleId);if(m){m.checkpoint=clone(t.checkpoint);m.bookmarkPage=t.material.page;m.currentStepId=t.currentStepId;}}if(s.focus)s.focus.alert=null;}
   function clearInvitation(s) {if(s.invitation&&!s.consumedInvitations.includes(s.invitation.key))s.consumedInvitations.push(s.invitation.key);s.invitation=null;}
   function clearInvalidInvitation(s) {if(s.focus?.alert&&(!s.focus.enabled||s.prefs.quiet))s.focus.alert=null;if(s.invitation&&(!s.prefs.invitations||s.prefs.quiet||!s.prefs.nodes[s.invitation.node]))clearInvitation(s);}
+  function importedMaterial({id,name,format},baseId) {
+    return {...material(baseId),libraryId:id,format,label:name,position:'从开头阅读',available:true};
+  }
   function retainMaterialPosition(s,p) {
     if(!['practice','tutorial'].includes(p.materialId)||!text(p.position,1000))return;
     const t=s.tasks.find(t=>t.id===(p.taskId||s.activeTaskId));if(!t)return;
-    const available=t.material.available;t.material={...(t.material.id===p.materialId?t.material:material(p.materialId)),position:text(p.position,1000),available};
+    const current=t.material;
+    const saved=current.libraryId||current.id===p.materialId?current:material(p.materialId);
+    t.material={...saved,position:text(p.position,1000),available:current.available};
     if(t.caseId&&Number.isInteger(p.page)&&p.page>=1&&p.page<=require('./case-plan.cjs').catalog[t.caseId].pageCount)t.material.page=p.page;
   }
   function applySafety(s,entries) {
@@ -107,6 +112,17 @@ function createStudyEngine({read=async()=>null,write=async()=>{},now=()=>new Dat
     const d=draft(s,p);
     if(d.status==='confirmed')return d;
     for(const k of ['intent','scope','title','firstStep','priorKnowledge','difficulty','successCheck','firstCheck','materialMode'])if(k in p)d[k]=text(p[k],k==='intent'?5000:1000);
+    if('materialLibraryId' in p){
+      const previousMaterial=d.materialLibraryId;
+      if(p.materialLibraryId==='')delete d.materialLibraryId;
+      else if(typeof p.materialLibraryId==='string'&&/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(p.materialLibraryId))
+        d.materialLibraryId=p.materialLibraryId;
+      else throw issue('请选择已导入的学习资料。');
+      if(previousMaterial&&previousMaterial!==d.materialLibraryId){
+        d.aiSource=null;d.planWhy='';d.suggestions=[];d.suggestionChecks={};
+      }
+    }
+    if(d.materialLibraryId)d.materialMode='external';
     if(p.status==='intent'||p.status==='candidate')d.status=p.status;
     return d;
   }
@@ -169,7 +185,7 @@ function createStudyEngine({read=async()=>null,write=async()=>{},now=()=>new Dat
     if(action==='draft.startup') {const d=updateDraft(next,p);next.startupDraftId=d.id;return commit(next,{kind:'draft'});}
     if(action==='draft.aiCandidate') {
       const d=draft(next,p,false);
-      const fields=['intent','title','firstStep','priorKnowledge','difficulty','successCheck','materialMode'];
+      const fields=['intent','title','firstStep','priorKnowledge','difficulty','successCheck','materialMode','materialLibraryId'];
       if(d.status==='confirmed'||!p.expected||fields.some(k=>text(d[k])!==text(p.expected[k])))throw issue('原稿已修改，这份旧 AI 建议未写入。可以按新原稿重新请求。','AI_STALE');
       const value=validateResult('plan',p.result);
       d.title=value.goal;d.planWhy=value.why;d.successCheck=value.successCheck;d.firstStep=value.steps[0].action;d.firstCheck=value.steps[0].check;
@@ -183,7 +199,7 @@ function createStudyEngine({read=async()=>null,write=async()=>{},now=()=>new Dat
       d.title=concepts?CONCEPT_GOAL:GOAL;
       d.firstStep=concepts?CONCEPT_FIRST_STEP:FIRST_STEP;
       d.suggestions=concepts?[...CONCEPT_SUGGESTIONS]:[...SUGGESTIONS];
-      d.materialMode='os-example';d.successCheck=concepts?'合上图解，用一个例子说明进程与线程的区别':'不看图解，解释全局变量与线程栈分别属于谁';
+      delete d.materialLibraryId;d.materialMode='os-example';d.successCheck=concepts?'合上图解，用一个例子说明进程与线程的区别':'不看图解，解释全局变量与线程栈分别属于谁';
       d.firstCheck='自己指出图中对应的位置，并说一句理由';d.aiSource=null;d.planWhy='先通过一个具体例子区分容易混淆的资源';
       d.status='candidate';next.startupDraftId=d.id;return commit(next,{kind:'draft'});
     }
@@ -198,12 +214,19 @@ function createStudyEngine({read=async()=>null,write=async()=>{},now=()=>new Dat
       const d=updateDraft(next,p);const already=next.tasks.find(t=>t.id===d.taskId);
       if(already)return {ok:true,state:snapshot(),data:{taskId:already.id}};
       if(!d.title||!d.firstStep)throw issue('只需有一个目标和一条眼前可做的首步');
+      let selectedMaterial=null;
+      if(d.materialLibraryId){
+        try{selectedMaterial=await getMaterial(d.materialLibraryId);}catch{}
+        if(!selectedMaterial||selectedMaterial.id!==d.materialLibraryId)throw issue('找不到选中的课件，请重新选择。','MATERIAL_NOT_FOUND');
+      }
       // Keep only the user's draft in memory on failure; never publish a task early.
       state.intentDrafts=clone(next.intentDrafts);state.startupDraftId=d.id;
       const taskId=id(),stepId=id();
       for(const r of next.rounds)if(r.status==='running')stopRound(next,r);
       const external=d.materialMode==='external';
-      next.tasks.push({id:taskId,title:d.title,successCheck:d.successCheck||'',learningReason:d.planWhy||'',materialMode:external?'external':'os-example',status:'ready',currentStepId:stepId,steps:[{id:stepId,text:d.firstStep,check:d.firstCheck||'',completed:false}],material:external?{...material(),label:'自己的学习材料',position:'在自己打开的教材、笔记或练习中学习',available:false}:material(),checkpoint:null});
+      const taskMaterial=selectedMaterial?importedMaterial(selectedMaterial):external?
+        {...material(),label:'自己的学习材料',position:'在自己打开的教材、笔记或练习中学习',available:false}:material();
+      next.tasks.push({id:taskId,title:d.title,successCheck:d.successCheck||'',learningReason:d.planWhy||'',materialMode:external?'external':'os-example',status:'ready',currentStepId:stepId,steps:[{id:stepId,text:d.firstStep,check:d.firstCheck||'',completed:false}],material:taskMaterial,checkpoint:null});
       next.activeTaskId=taskId;d.taskId=taskId;d.status='confirmed';return commit(next,{kind:'plan'});
     }
     if(action==='round.start') {
@@ -231,10 +254,25 @@ function createStudyEngine({read=async()=>null,write=async()=>{},now=()=>new Dat
       const t=task(next,p);t.checkpoint={position:text(p.position,1000)||t.material.position||'位置还未填写',nextAction:text(p.nextAction,1000)||t.steps.find(v=>v.id===t.currentStepId)?.text||'下一步还没定',stepId:t.currentStepId,source:'由我核对确认',confirmedAt:stamp()};
       t.material.position=t.checkpoint.position;clearEditor(next,'checkpoint',t.id);return commit(next);
     }
+    if(action==='material.attach') {
+      const t=task(next,p),name=text(p.name,240),format=text(p.format,12);
+      if(t.caseId||t.status==='completed')throw issue('这项任务当前不能关联外部资料。');
+      const libraryId=text(p.libraryId,40);
+      if(!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(libraryId)||!name||
+        !['doc','docx','ppt','pptx','pdf','md','markdown'].includes(format))throw issue('请选择已导入的学习资料。');
+      if(t.material.libraryId===libraryId)return {ok:true,state:snapshot()};
+      t.materialMode='external';
+      t.material=importedMaterial({id:libraryId,name,format},t.material.id);
+      if(t.checkpoint)t.checkpoint.position=t.material.position;
+      clearEditor(next,'material',t.id);return commit(next);
+    }
     if(action==='material.replace') {
       const t=task(next,p);const m=material(p.id==='tutorial'?'tutorial':'practice');
       if(t.caseId){t.material={...t.material,label:text(p.label,200)||t.material.label,position:text(p.position,1000)||t.material.position,page:t.material.page||t.modules.find(m=>m.id===t.currentModuleId).bookmarkPage,available:p.available!==false};if(p.available!==false)clearEditor(next,'material',t.id);return commit(next);}
-      t.material={...m,label:text(p.label,200)||m.label,position:text(p.position,1000)||m.position,available:p.available!==false};
+      if(t.material.libraryId){
+        t.material={...t.material,label:text(p.label,200)||t.material.label,
+          position:text(p.position,1000)||t.material.position,available:p.available!==false};
+      }else t.material={...m,label:text(p.label,200)||m.label,position:text(p.position,1000)||m.position,available:p.available!==false};
       if(p.available!==false)clearEditor(next,'material',t.id);
       return commit(next);
     }
@@ -410,12 +448,12 @@ function createStudyEngine({read=async()=>null,write=async()=>{},now=()=>new Dat
     }
     throw issue('这个操作不在演示范围内','UNKNOWN_ACTION');
   }
-  function dispatch(action,p={}) {
+  function dispatch(action,p={},guard) {
     const seq=++sequence;
     const receipt=p&&typeof p==='object'&&!Array.isArray(p)?immediateSafety(action,p,seq):null;
     const work=queue.then(async()=>{
       activeSequence=seq;
-      try{return await handle(action,p,receipt||{});}catch(error){runtime.error={message:error.message,code:error.code||'INVALID_INPUT'};emit();return {ok:false,error:error.message,code:error.code||'INVALID_INPUT',state:snapshot()};}
+      try{if(guard&&!guard())return focusSuppressed('stale');return await handle(action,p,receipt||{});}catch(error){runtime.error={message:error.message,code:error.code||'INVALID_INPUT'};emit();return {ok:false,error:error.message,code:error.code||'INVALID_INPUT',state:snapshot()};}
     });queue=work.catch(()=>{});return work;
   }
   async function init() {

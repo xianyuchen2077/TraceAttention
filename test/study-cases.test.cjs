@@ -50,7 +50,7 @@ test('作业前置知识由用户标记；空自述只能获得问题，不能�
  const e=await confirmed('control'),t=e.snapshot().tasks[0];await e.dispatch('case.prerequisite',{taskId:t.id,key:'并联 PID 中 Kp、Ki、Kd 的作用',value:'unsure'});assert.equal(e.snapshot().tasks[0].prerequisiteChecks['并联 PID 中 Kp、Ki、Kd 的作用'],'unsure');
  await e.dispatch('reflection.draft',{taskId:t.id,moduleId:'requirements',newDraft:true,phase:'stage',text:''});const d=e.snapshot().reflectionDrafts[t.id];await e.dispatch('case.review.suggest',{taskId:t.id,moduleId:'requirements',id:d.id,expectedText:''});assert.equal(e.snapshot().reflectionDrafts[t.id].proposal.text,'');assert.ok(e.snapshot().reflectionDrafts[t.id].proposal.question);
 });
-test('生产模拟开关在主进程拒绝一切真实 AI 请求，即使已配置密钥',async()=>{
+test('测试模式开关在主进程拒绝一切真实 AI 请求，即使已配置密钥',async()=>{
  let calls=0;const map=new Map();bindAIIPC({ipcMain:{handle:(n,f)=>map.set(n,f)},ownsPanel:()=>true,networkEnabled:false,settings:{publicState:()=>({mode:'deepseek',hasKey:true})},service:{request:async()=>{calls++;return {ok:true};},cancel:()=>{}},engine:{snapshot:()=>({})}});
  const settings=await map.get('study:ai-settings')({});assert.equal(settings.settings.simulationOnly,true);const r=await map.get('study:ai-request')({},{kind:'plan',context:{intent:'x'},consent:true});assert.equal(r.code,'AI_SIMULATION_ONLY');assert.equal(calls,0);
 });

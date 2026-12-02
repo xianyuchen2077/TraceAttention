@@ -30,6 +30,7 @@ function createFocusWatch(options={}) {
   const spawnFn=options.spawnFn||spawn;
   const rules=options.rules||rulesModule.defaultRules;
   const onCandidate=options.onCandidate||(()=>{});
+  const onSample=options.onSample||(()=>{});
   const onStatus=options.onStatus||(()=>{});
   const onError=options.onError||(()=>{});
   const selfPids=new Set([process.pid,...(options.selfPids||[])]);
@@ -52,8 +53,10 @@ function createFocusWatch(options={}) {
   function handleSample(sample,at=Date.now()) {
     if(!sample||typeof sample!=='object')return null;
     const pid=Number(sample.pid);
-    if(Number.isFinite(pid)&&selfPids.has(pid))return null;
     const title=decodeTitle(sample);
+    const hwnd=typeof sample.hwnd==='string'&&/^\d+$/.test(sample.hwnd)?sample.hwnd:null;
+    try{onSample({hwnd,title,unavailable:sample.unavailable===true,at});}catch(error){onError(error);}
+    if(Number.isFinite(pid)&&selfPids.has(pid))return null;
     if(!title&&!sample.process)return null;
     const result=rulesModule.classify({pid:Number.isFinite(pid)?pid:0,process:sample.process||'',title},rules);
     if(result.kind==='self')return null;
@@ -73,10 +76,9 @@ function createFocusWatch(options={}) {
     }
     const stayed=at-segment.since;
     if(stayed<threshold||at<nextAllowedAt)return null;
-    nextAllowedAt=at+cooldownMs;
-    const candidate={app:result.app,label:result.label,seconds:Math.round(stayed/1000),at};
-    debug('candidate',candidate);
-    try{onCandidate(candidate);}catch(error){onError(error);}
+    const candidate={app:result.app,label:result.label,seconds:Math.round(stayed/1000),at,...(hwnd?{hwnd,title}: {})};
+    debug('candidate',{app:candidate.app,seconds:candidate.seconds});
+    try{if(onCandidate(candidate)!==false)nextAllowedAt=at+cooldownMs;}catch(error){onError(error);}
     return candidate;
   }
 
@@ -107,7 +109,7 @@ function createFocusWatch(options={}) {
       const lines=buffer.split(/\r?\n/);buffer=lines.pop()||'';
       for(const line of lines){
         const trimmed=line.trim();if(!trimmed)continue;
-        try{handleSample(JSON.parse(trimmed));}catch(error){debug('bad sample',trimmed.slice(0,80));}
+        try{handleSample(JSON.parse(trimmed));}catch(error){debug('bad sample');}
       }
     });
     proc.stderr.on('data',chunk=>{lastError=String(chunk).slice(0,400);});

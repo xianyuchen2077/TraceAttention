@@ -15,8 +15,8 @@
     "menu:custom": "node toggle-menu.js custom",
     "study": "electron . --study-demo",
     "classic": "electron . --classic",
-    "test:study": "node --test test/study-engine.test.cjs test/study-windows.test.cjs test/study-preload.test.cjs test/study-content.test.cjs test/study-ai.test.cjs test/study-ai-engine.test.cjs test/study-ai-ipc.test.cjs test/study-cases.test.cjs test/study-focus.test.cjs test/study-onboarding.test.cjs",
-    "test:ai": "node --test test/study-ai.test.cjs test/study-ai-engine.test.cjs test/study-ai-ipc.test.cjs",
+    "test:study": "node --test test/study-engine.test.cjs test/study-windows.test.cjs test/study-preload.test.cjs test/study-content.test.cjs test/study-ai.test.cjs test/study-ai-config.test.cjs test/study-ai-engine.test.cjs test/study-ai-ipc.test.cjs test/study-cases.test.cjs test/study-focus.test.cjs test/study-onboarding.test.cjs test/study-screen-capture.test.cjs test/study-screen-analysis.test.cjs test/study-screen-ipc.test.cjs test/study-memory.test.cjs test/study-material-library.test.cjs test/study-material-reader.test.cjs test/study-material-ui.test.cjs test/study-material-plan.test.cjs test/study-ai-files.test.cjs",
+    "test:ai": "node --test test/study-ai.test.cjs test/study-ai-config.test.cjs test/study-ai-engine.test.cjs test/study-ai-ipc.test.cjs test/study-ai-files.test.cjs test/study-material-plan.test.cjs",
     "test:cases": "node --test test/study-cases.test.cjs"
   },
   "keywords": [
@@ -51,6 +51,7 @@
     "directories": {
       "output": "dist"
     },
+    "asarUnpack": ["study/focus-sampler.ps1", "study/material-convert.ps1"],
     "files": [
       "main.js",
       "preload.js",
@@ -66,6 +67,7 @@
       "assets/icon.png",
       "node_modules/**/*",
       "!node_modules/.cache/**",
+      "!study-api.local.json",
       "!**/*.md",
       "!**/test/**",
       "!**/*.map",

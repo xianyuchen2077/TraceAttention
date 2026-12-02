@@ -1,6 +1,8 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const http=require('node:http');
+const fs=require('node:fs');
+const vm=require('node:vm');
 const {normalizeInput,validateResult,buildMessages}=require('../study/ai-contract.cjs');
 const {createAISettings}=require('../study/ai-settings.cjs');
 const {createAIService}=require('../study/ai-service.cjs');
@@ -12,6 +14,13 @@ async function settings(initial=null){let disk=initial;const s=createAISettings(
 async function configured(){const {s}=await settings();await s.save({mode:'deepseek',model:'deepseek-flash',apiKey:'test-key-not-real',remember:true});return s;}
 async function server(t,handler){const srv=http.createServer(handler);await new Promise(r=>srv.listen(0,'127.0.0.1',r));t.after(()=>{srv.closeAllConnections?.();srv.close();});return `http://127.0.0.1:${srv.address().port}/chat/completions`;}
 function answer(res,value,finish='stop'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({choices:[{finish_reason:finish,message:{content:typeof value==='string'?value:JSON.stringify(value)}}],usage:{prompt_tokens:200,completion_tokens:100}}));}
+const rendererSource=fs.readFileSync(require.resolve('../renderer/study/ai-assist.js'),'utf8');
+async function renderer(api,onNotice=()=>{}){
+ const window={};
+ vm.runInNewContext(rendererSource,{window,document:{querySelector:()=>null},crypto:require('node:crypto')});
+ const component=window.StudyPetAI.create({api,onChange:()=>{},onNotice});
+ await component.init();return component;
+}
 
 test('只发送白名单文本，支持其他学科，提示词要求自主解释和可检验的小步',()=>{
  const input=normalizeInput({kind:'plan',context:{intent:'学习 TCP 三次握手',priorKnowledge:'知道客户端/服务端',difficulty:'背不住过程',screenshots:['secret'],apiKey:'secret'}});
@@ -44,7 +53,89 @@ test('本地模式/无密钥/未确认发送不触网',async()=>{
  const {s}=await settings();let calls=0;const service=createAIService({settings:s,transport:()=>{calls++;}});
  assert.equal((await service.request({requestId:'local-1',kind:'plan',context:{intent:'TCP'},consent:true})).code,'AI_DISABLED');
  await s.save({mode:'deepseek',model:'deepseek-flash',remember:true});assert.equal((await service.request({requestId:'local-2',kind:'plan',context:{intent:'TCP'},consent:true})).code,'AI_KEY_MISSING');
- await s.save({mode:'deepseek',model:'deepseek-flash',apiKey:'fake',remember:true});assert.equal((await service.request({requestId:'local-3',kind:'plan',context:{intent:'TCP'}})).code,'AI_CONSENT_REQUIRED');assert.equal(calls,0);
+ await s.save({mode:'deepseek',model:'deepseek-flash',apiKey:'fake',remember:true});
+ for(const consent of [undefined,false,'true',1,{}]){
+  assert.equal((await service.request({requestId:'local-3',kind:'plan',context:{intent:'TCP'},consent})).code,'AI_CONSENT_REQUIRED');
+ }
+ assert.equal(calls,0);
+});
+test('由启动文件配置时，设置不显示密钥表单并提示修复无效文件',async()=>{
+ let saves=0;
+ const api={getAISettings:async()=>({ok:true,settings:{mode:'deepseek',model:'deepseek-v4-pro',hasKey:true,fileManaged:true}}),requestAI:async()=>{},saveAISettings:async()=>{saves++;}};
+ const managed=await renderer(api);
+ assert.equal(managed.ready(),true);
+ assert.match(managed.settingsView(),/study-api\.local\.json/);
+ assert.match(managed.settingsView(),/deepseek-v4-pro/);
+ assert.doesNotMatch(managed.settingsView(),/data-ai-field|ai-save-settings|ai-forget-key/);
+ await managed.handle('ai-save-settings');
+ assert.equal(saves,0);
+ const broken=await renderer({...api,getAISettings:async()=>({ok:true,settings:{mode:'local',hasKey:false,fileManaged:true,problem:'请修好配置文件并重启'}})});
+ assert.equal(broken.ready(),false);
+ assert.match(broken.settingsView(),/请修好配置文件并重启/);
+ assert.doesNotMatch(broken.settingsView(),/data-ai-field/);
+ const legacy=await renderer({...api,getAISettings:async()=>({ok:true,settings:{mode:'local',hasKey:false}})});
+ assert.match(legacy.settingsView(),/type="password"/);
+});
+test('发送计划与采用候选分开，取消任一步都保留原草稿',async()=>{
+ const requests=[],applied=[];
+ const response={ok:true,requestId:'test-request',result:plan};
+ const component=await renderer({
+  getAISettings:async()=>({ok:true,settings:{mode:'deepseek',hasKey:true}}),
+  requestAI:async input=>{requests.push(input);return response;}
+ });
+ const open=()=>component.open({
+  kind:'plan',context:{intent:'想学 TCP',variant:'smaller'},valid:()=>true,
+  apply:async result=>{applied.push(result);}
+ });
+ open();
+ assert.match(component.previewView(),/把当前首步再拆小/);
+ assert.equal(requests.length,0);
+ await component.handle('ai-preview-cancel');
+ assert.equal(requests.length,0);
+ open();await component.handle('ai-send');
+ assert.equal(requests.length,1);
+ assert.equal(requests[0].consent,true);
+ assert.equal(applied.length,0);
+ assert.match(component.previewView(),/使用这个候选/);
+ assert.match(component.previewView(),/画出客户端和服务器两列/);
+ await component.handle('ai-preview-cancel');
+ assert.equal(applied.length,0);
+ open();await component.handle('ai-send');
+ await component.handle('ai-use-plan');
+ assert.deepEqual(applied,[response]);
+});
+test('点击确认前已经过期的预览不发送',async()=>{
+ let requests=0,valid=true;
+ const component=await renderer({
+  getAISettings:async()=>({ok:true,settings:{mode:'deepseek',hasKey:true}}),
+  requestAI:async()=>{requests++;}
+ });
+ component.open({kind:'review',context:{phase:'stage'},valid:()=>valid});
+ valid=false;
+ await component.handle('ai-send');
+ assert.equal(requests,0);
+ assert.equal(component.hasPreview(),false);
+});
+test('阶段自检和结束复盘各自确认，过程线索默认留在本机',async()=>{
+ const requests=[],applied=[];
+ const component=await renderer({
+  getAISettings:async()=>({ok:true,settings:{mode:'deepseek',hasKey:true}}),
+  requestAI:async input=>{requests.push(input);return {ok:true,result:review};}
+ });
+ const evidence=[{id:'one',observation:'已选线索'},{id:'two',observation:'另一条线索'}];
+ for(const [phase,label] of [['stage','学习中途'],['end','结束复盘']]){
+  component.open({kind:'review',taskId:'task',reflectionId:'draft',context:{phase,selfReport:'我能画出握手过程'},evidence,valid:()=>true,apply:async response=>{applied.push(response.result);}});
+  assert.match(component.previewView(),new RegExp(label));
+  assert.equal(requests.length,phase==='stage'?0:1);
+  if(phase==='end')component.input({dataset:{aiEvidence:'one'},checked:true});
+  await component.handle('ai-send');
+ }
+ assert.deepEqual(requests.map(r=>r.context.phase),['stage','end']);
+ assert.equal(requests[0].context.evidence.length,0);
+ assert.equal(requests[1].context.evidence.length,1);
+ assert.equal(requests[1].context.evidence[0].id,'one');
+ assert.equal(requests[1].context.selfReport,'我能画出握手过程');
+ assert.equal(applied.length,2);
 });
 test('真实 HTTP 模拟：DeepSeek JSON 协议、关闭思考、限额、返回来源，不泄露 Key',async t=>{
  let seen;const endpoint=await server(t,(req,res)=>{let body='';req.on('data',x=>body+=x);req.on('end',()=>{seen={headers:req.headers,body:JSON.parse(body)};answer(res,plan);});});

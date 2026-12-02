@@ -64,3 +64,4 @@ docs/verification/*-results.json
 # 本机 DeepSeek 设置（密钥不随项目分享）
 study-ai.json
 study-ai.json.tmp
+study-api.local.json

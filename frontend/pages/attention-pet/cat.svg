@@ -1,23 +1,225 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 154">
-<style>
-.tail{transform-origin:103px 124px;animation:swish 3.3s ease-in-out infinite alternate}
-.eyes{transform-origin:75px 64px;animation:blink 5.4s linear infinite}
-@keyframes swish{from{transform:rotate(-4deg)}to{transform:rotate(7deg)}}
-@keyframes blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.09)}}
-@media(prefers-reduced-motion:reduce){.tail,.eyes{animation:none}}
+  <style>
+.ink{fill:#24201f;stroke:#8e8179;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+.fore{fill:#302a28}.soft{fill:none;stroke:#847773;stroke-width:1.6;stroke-linecap:round}
+.alt,.impact{display:none}
+.head{transform-origin:78px 113px;animation:breath 4s ease-in-out infinite}
+.tail{transform-origin:121px 130px;animation:sway 4s ease-in-out infinite alternate}
+@keyframes breath{50%{transform:translateY(1.3px)}}
+@keyframes sway{to{transform:rotate(-3deg)}}
+#paused:target~.cat .head{animation:none;transform:translateY(9px) rotate(4deg)}
+#waiting:target~.cat .head{animation:none;transform:rotate(-8deg)}
+#sampling:target~.cat .head{animation:none;transform:rotate(5deg) translate(2px,2px)}
+#timed:target~.cat .head{animation:none;transform:rotate(7deg) translateY(3px)}
+#unavailable:target~.cat .head{animation:none;transform:rotate(-6deg)}
+#activity:target~.cat .p-activity{transform-origin:102px 120px;animation:swipe 2.7s ease-in-out infinite}
+#activity:target~.cat .head{animation:nod 2.7s ease-in-out infinite}
+#activity:target~.cat .impact{display:inline;animation:ring 2.7s infinite}
+@keyframes swipe{0%,36%,100%{transform:rotate(12deg) scale(.92)}13%{transform:translate(1px,-4px) rotate(-12deg) scale(1.16)}22%{transform:translate(-3px,3px) rotate(-5deg) scale(1.05)}}
+@keyframes nod{0%,33%,100%{transform:none}9%,22%{transform:translateY(3px) rotate(2deg)}}
+@keyframes ring{0%,10%,38%,100%{opacity:0}14%,20%{opacity:1}}
+#waiting:target~.cat .near-rest{display:none} #waiting:target~.cat .p-waiting{display:inline}
+#sampling:target~.cat .near-rest{display:none} #sampling:target~.cat .p-sampling{display:inline}
+#timed:target~.cat .near-rest{display:none} #timed:target~.cat .p-timed{display:inline}
+#denied:target~.cat .near-rest{display:none} #denied:target~.cat .p-denied{display:inline}
+#unavailable:target~.cat .near-rest{display:none} #unavailable:target~.cat .p-unavailable{display:inline}
+#activity:target~.cat .near-rest{display:none} #activity:target~.cat .p-activity{display:inline}
+#activity:target~.cat .gentle{display:none}
+#activity:target~.cat .angry{display:inline}
+@media(prefers-reduced-motion:reduce){.cat *{animation:none!important}}
+.face{display:none}.f-idle{display:inline}
+#idle:target~.cat .f-idle{display:inline}
+#off:target~.cat .f-off{display:inline}
+#off:target~.cat .f-idle{display:none}
+#waiting:target~.cat .f-waiting{display:inline}
+#waiting:target~.cat .f-idle{display:none}
+#sampling:target~.cat .f-sampling{display:inline}
+#sampling:target~.cat .f-idle{display:none}
+#paused:target~.cat .f-paused{display:inline}
+#paused:target~.cat .f-idle{display:none}
+#denied:target~.cat .f-denied{display:inline}
+#denied:target~.cat .f-idle{display:none}
+#unavailable:target~.cat .f-unavailable{display:inline}
+#unavailable:target~.cat .f-idle{display:none}
+#timed:target~.cat .f-timed{display:inline}
+#timed:target~.cat .f-idle{display:none}
+#activity:target~.cat .f-activity{display:inline}
+#activity:target~.cat .f-idle{display:none}
 </style>
-<ellipse cx="81" cy="141" rx="48" ry="5" fill="#3c3030" opacity=".15"/>
-<g stroke="#38383d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-<g class="tail"><path d="M100 124Q124 135 125 113Q123 91 138 87Q152 84 150 96Q149 102 143 105Q138 110 140 120Q139 146 104 139Z" fill="#c47746"/><path d="M133 94Q139 93 145 101M126 110Q131 107 139 110" fill="none" stroke="#794d39" stroke-width="4"/></g>
-<path d="M49 83Q39 96 39 113Q30 125 34 134Q36 141 50 140L99 141Q117 142 119 130Q122 109 102 87Z" fill="#c88250"/>
-<path d="M57 89Q50 99 56 108Q60 116 57 132Q65 140 82 137Q78 120 92 104L94 89" fill="#f9e7cd" stroke="none"/>
-<path d="M46 109Q46 123 48 130Q40 133 44 139Q49 144 63 140Q66 137 64 133M91 109Q87 119 89 131Q81 133 84 139Q89 143 104 140" fill="#f5d7b5"/>
-<path d="M36 41Q29 22 33 10Q42 9 58 26Q77 18 91 24Q105 8 116 7Q123 17 115 42Q127 57 119 75Q110 95 80 97Q50 100 33 83Q15 64 36 41Z" fill="#e3a374"/>
-<path d="M37 17L40 36L51 29Z M111 15L99 28L112 34Z" fill="#ba7872" stroke="none"/>
-<path d="M56 26Q57 37 64 43L62 25M69 23Q70 37 76 40L78 23M85 24L84 38Q90 34 94 25" fill="#a86742" stroke="none"/>
-<path d="M26 59L40 61L27 65M28 69L42 69L32 75M120 54L106 60L121 60M120 65L106 69L118 71" fill="#a86742" stroke="none"/>
-<path d="M43 78Q45 66 60 68Q69 71 73 71Q88 64 99 69Q113 75 102 85Q88 97 68 93Q49 92 43 78Z" fill="#ffecd4" stroke="none"/>
-<g class="eyes" fill="#38383d" stroke="none"><ellipse cx="53" cy="63" rx="4.6" ry="6.4"/><ellipse cx="94" cy="61" rx="4.6" ry="6.4"/><g fill="white"><circle cx="54" cy="61" r="1.5"/><circle cx="95" cy="59" r="1.5"/></g></g>
-<path d="M68 72Q74 69 79 71L74 76Z" fill="#b57570" stroke-width="1.6"/><path d="M74 76Q73 82 67 80M74 76Q76 81 81 78M44 75L19 70M44 80L18 83M104 74L130 68M105 78L132 80" fill="none" stroke-width="1.6"/>
-<path d="M46 90Q70 101 102 88L98 95Q73 107 49 97Z" fill="#537e76"/><circle cx="76" cy="101" r="4.6" fill="#f1c575" stroke-width="1.6"/>
-</g></svg>
+  <g id="idle"/>
+  <g id="off"/>
+  <g id="waiting"/>
+  <g id="sampling"/>
+  <g id="paused"/>
+  <g id="denied"/>
+  <g id="unavailable"/>
+  <g id="timed"/>
+  <g id="activity"/>
+  <g class="cat ink">
+    <!-- The tail curves up from behind the body, beside the cat’s flank. -->
+    <path class="tail" d="M112 138Q132 149 143 132Q151 122 145 107Q140 95 146 90Q150 85 147 82Q140 78 134 88Q127 98 134 113Q139 126 129 129Q122 132 116 126Z"/>
+    <path d="M29 148Q29 119 43 109Q58 97 81 100Q111 101 124 118Q130 130 128 148Z"/>
+    <g class="head">
+      <g class="gentle">
+        <path d="M28 77Q27 65 31 51L32 28Q32 20 37 23L59 40Q77 34 95 40L115 23Q121 18 121 28L122 53Q128 67 125 80L129 85L123 86Q126 95 118 103Q106 117 82 120Q55 122 39 109Q29 102 27 93L22 92L28 86L23 84Z"/>
+        <path d="m37 30 4 21 11-7Z m66 15 12-14-1 20Z" fill="#6c5d5a" stroke="none"/>
+        <path d="m40 35 3 11 6-3m57 0 6-7-1 10" fill="none" stroke="#ae9790" stroke-width="1.3"/>
+      </g>
+      <g class="alt angry">
+        <path d="M31 58 12 43Q10 39 16 40L46 46Q56 37 68 38L66 34 77 38 84 33 87 38Q102 38 111 46L138 37Q143 36 139 42L122 61Q127 70 125 83L131 85 124 89 129 94 120 95Q113 115 82 120Q50 122 35 104L25 105 28 99 20 96 28 91Q24 73 31 58Z"/>
+        <path d="m20 44 16 12 5-7Zm100 7 13-10-22 9Z" fill="#816b67" stroke="none"/>
+      </g>
+      <g class="face f-idle">
+        <path d="M44 62q8-6 16-5m33 0q9-2 16 4" fill="none" stroke="#c6b7aa" stroke-width="2.3"/>
+        <defs>
+          <clipPath id="lids-idle">
+            <path d="M40 73Q54 56 71 74Q55 91 40 73ZM84 74Q99 56 116 72Q102 90 84 74Z"/>
+          </clipPath>
+        </defs>
+        <path d="M40 73Q54 56 71 74Q55 91 40 73ZM84 74Q99 56 116 72Q102 90 84 74Z" fill="#fff9e9" stroke="none"/>
+        <g clip-path="url(#lids-idle)" stroke="none" fill="#221d1c">
+          <ellipse cx="56" cy="73" rx="2" ry="11"/>
+          <ellipse cx="100" cy="73" rx="2" ry="11"/>
+        </g>
+        <path d="M78 94q-2 8-10 4m10-4q3 8 11 2" fill="none" stroke="#cfbfb2" stroke-width="2"/>
+      </g>
+      <g class="face f-off">
+        <path d="M45 65q8 1 17 0m29 0q9 1 17-1" fill="none" stroke="#a79a90" stroke-width="2.2"/>
+        <path d="M41 74q14 7 29 0m15 0q14 7 29 0" fill="none" stroke="#e7dbd0" stroke-width="3.3"/>
+        <path d="M71 99h15" fill="none" stroke="#cfbfb2" stroke-width="2"/>
+      </g>
+      <g class="face f-waiting">
+        <path d="M43 61q9-5 18-3m29-5q11-8 20-2" fill="none" stroke="#c6b7aa" stroke-width="2.3"/>
+        <defs>
+          <clipPath id="lids-waiting">
+            <path d="M41 72q15-16 30 3-16 12-30-3Zm42 1q13-22 32-5-10 19-32 5Z"/>
+          </clipPath>
+        </defs>
+        <path d="M41 72q15-16 30 3-16 12-30-3Zm42 1q13-22 32-5-10 19-32 5Z" fill="#fff9e9" stroke="none"/>
+        <g clip-path="url(#lids-waiting)" stroke="none" fill="#221d1c">
+          <ellipse cx="48" cy="73" rx="2" ry="11"/>
+          <ellipse cx="89" cy="73" rx="2" ry="11"/>
+        </g>
+        <path d="M76 98q4-6 9-1 1 8-5 7-5 0-4-6Z" fill="#985f61" stroke="#cfbfb2" stroke-width="2"/>
+      </g>
+      <g class="face f-sampling">
+        <path d="M45 61l20 6m23 0 20-8" fill="none" stroke="#c6b7aa" stroke-width="2.3"/>
+        <defs>
+          <clipPath id="lids-sampling">
+            <path d="M41 72q14-9 30 3-14 12-30-3Zm42 3q17-12 32-5-12 15-32 5Z"/>
+          </clipPath>
+        </defs>
+        <path d="M41 72q14-9 30 3-14 12-30-3Zm42 3q17-12 32-5-12 15-32 5Z" fill="#fff9e9" stroke="none"/>
+        <g clip-path="url(#lids-sampling)" stroke="none" fill="#221d1c">
+          <ellipse cx="61" cy="73" rx="2" ry="11"/>
+          <ellipse cx="94" cy="73" rx="2" ry="11"/>
+        </g>
+        <path d="M72 98q9 4 15-3" fill="none" stroke="#cfbfb2" stroke-width="2"/>
+      </g>
+      <g class="face f-paused">
+        <path d="M44 64q9-3 18 1m30 0q8-4 17-3" fill="none" stroke="#c6b7aa" stroke-width="2.3"/>
+        <path d="M42 74q12 13 27 1m17 0q14 12 28-2" fill="none" stroke="#e4d8c9" stroke-width="3"/>
+        <path d="M71 97q7 6 15-1" fill="none" stroke="#cfbfb2" stroke-width="2"/>
+      </g>
+      <g class="face f-denied">
+        <path d="M42 62q12 0 23-10m23 0q11 9 23 10" fill="none" stroke="#c6b7aa" stroke-width="2.3"/>
+        <defs>
+          <clipPath id="lids-denied">
+            <path d="M41 76q10-20 29-12 3 16-15 18-9 0-14-6Zm44-12q18-8 30 10-6 9-16 9-15-1-14-19Z"/>
+          </clipPath>
+        </defs>
+        <path d="M41 76q10-20 29-12 3 16-15 18-9 0-14-6Zm44-12q18-8 30 10-6 9-16 9-15-1-14-19Z" fill="#fff9e9" stroke="none"/>
+        <g clip-path="url(#lids-denied)" stroke="none" fill="#221d1c">
+          <ellipse cx="57" cy="73" rx="2" ry="11"/>
+          <ellipse cx="100" cy="73" rx="2" ry="11"/>
+        </g>
+        <path d="M67 103q10-13 22-2" fill="none" stroke="#cfbfb2" stroke-width="2"/>
+      </g>
+      <g class="face f-unavailable">
+        <path d="M43 54q12-8 19-2m28 10 19 4" fill="none" stroke="#c6b7aa" stroke-width="2.3"/>
+        <defs>
+          <clipPath id="lids-unavailable">
+            <path d="M40 72q12-23 29-6 6 15-14 17-12-1-15-11Zm46 2q14-9 28-2-11 16-28 2Z"/>
+          </clipPath>
+        </defs>
+        <path d="M40 72q12-23 29-6 6 15-14 17-12-1-15-11Zm46 2q14-9 28-2-11 16-28 2Z" fill="#fff9e9" stroke="none"/>
+        <g clip-path="url(#lids-unavailable)" stroke="none" fill="#221d1c">
+          <ellipse cx="60" cy="73" rx="2" ry="11"/>
+          <ellipse cx="104" cy="73" rx="2" ry="11"/>
+        </g>
+        <path d="M68 101q6-6 11-2t11-5" fill="none" stroke="#cfbfb2" stroke-width="2"/>
+      </g>
+      <g class="face f-timed">
+        <path d="M44 50q10-8 19-1m29-1q10-8 18-1" fill="none" stroke="#c6b7aa" stroke-width="2.3"/>
+        <defs>
+          <clipPath id="lids-timed">
+            <path d="M40 72q0-14 14-15 16 0 17 15 0 14-15 14-14 0-16-14Zm45-1q1-15 15-15 15 0 16 14-1 14-16 15-13 0-15-14Z"/>
+          </clipPath>
+        </defs>
+        <path d="M40 72q0-14 14-15 16 0 17 15 0 14-15 14-14 0-16-14Zm45-1q1-15 15-15 15 0 16 14-1 14-16 15-13 0-15-14Z" fill="#fff9e9" stroke="none"/>
+        <g clip-path="url(#lids-timed)" stroke="none" fill="#221d1c">
+          <ellipse cx="58" cy="73" rx="3.2" ry="11"/>
+          <ellipse cx="102" cy="73" rx="3.2" ry="11"/>
+        </g>
+        <path d="M69 98q9 2 19-1-1 14-10 14-7-1-9-13Z" fill="#985f61" stroke="#cfbfb2" stroke-width="2"/>
+      </g>
+      <g class="face f-activity">
+        <path d="M41 60l27 12m19 0 26-15" fill="none" stroke="#c6b7aa" stroke-width="3.3"/>
+        <defs>
+          <clipPath id="lids-activity">
+            <path d="M39 70q16 1 32 11-20 8-32-11Zm45 11q16-11 32-14-8 21-32 14Z"/>
+          </clipPath>
+        </defs>
+        <path d="M39 70q16 1 32 11-20 8-32-11Zm45 11q16-11 32-14-8 21-32 14Z" fill="#fff9e9" stroke="none"/>
+        <g clip-path="url(#lids-activity)" stroke="none" fill="#221d1c">
+          <ellipse cx="56" cy="73" rx="2" ry="11"/>
+          <ellipse cx="101" cy="73" rx="2" ry="11"/>
+        </g>
+        <path d="M66 104q11-18 25-2-14 11-25 2Z" fill="#985f61" stroke="#cfbfb2" stroke-width="2"/>
+        <path d="m71 99 3 6 2-8m7 0 1 7 4-5" fill="#fff5dd" stroke="none"/>
+      </g>
+      <path d="M72 90q6-3 12 0l-6 5Z" fill="#b39a91" stroke="none"/>
+      <path class="soft" d="m46 93-24-5m23 10-25 3m85-9 25-7m-24 13 24 1"/>
+    </g>
+    <!-- A short ledge remains visible between the two paws. -->
+    <path d="M17 150.5h125" fill="none" stroke="#a09789" stroke-width="1.2"/>
+    <path class="fore" d="M33 123Q30 129 28 141Q27 151 36 152L48 152Q56 152 58 144Q59 134 54 127Q47 118 38 121"/>
+    <path class="soft" d="M36 151q-2-4 0-8m9 9q-2-4 0-8"/>
+    <g class="near-rest">
+      <path class="fore" d="M96 121Q86 122 84 135Q82 148 89 152L104 152Q113 152 115 144Q116 132 109 125Q104 120 100 121"/>
+      <path class="soft" d="M91 151q-2-4 0-8m9 9q-2-5 0-8"/>
+    </g>
+    <g class="alt p-waiting">
+      <path class="fore" d="M99 120Q108 125 116 119Q122 115 118 109Q115 104 109 109L98 112Q91 114 92 119Q93 123 99 120Z"/>
+      <path class="soft" d="M110 116q2-3 4-2"/>
+    </g>
+    <g class="alt p-sampling">
+      <path class="fore" d="M94 124Q104 134 118 122L128 111Q132 103 125 100Q119 98 115 105L105 112Q97 108 94 114Z"/>
+      <path d="m122 107 9-13" stroke="#9e9b86" stroke-width="6"/>
+      <circle cx="136" cy="89" r="12" fill="#b6d4c8" stroke="#53675d" stroke-width="3"/>
+      <path d="M130 88q0-5 5-6" fill="none" stroke="white"/>
+    </g>
+    <g class="alt p-timed">
+      <path class="fore" d="M92 124Q97 132 108 127L119 119Q124 113 119 108Q115 103 108 108L101 113Q94 112 92 117Z"/>
+      <path d="m105 101 13 23 6-4-13-23Z" fill="#a68761"/>
+      <circle cx="115" cy="111" r="10" fill="#f9e5b9" stroke="#756850"/>
+      <path d="M115 105v6l5 2" fill="none" stroke="#504a40"/>
+    </g>
+    <g class="alt p-denied">
+      <path class="fore" d="M93 124Q100 134 110 128L122 115Q126 109 121 104Q116 101 111 107L103 114Q94 110 93 124Z"/>
+      <path d="m122 96 13 5v10q-2 10-13 15-12-6-14-15v-10Z" fill="#c4887d"/>
+      <path d="M116 110h12" stroke="#fff1d6" stroke-width="3"/>
+    </g>
+    <g class="alt p-unavailable">
+      <path class="fore" d="M96 121Q103 126 113 123L123 125Q129 129 124 135Q119 141 109 135L96 132Z"/>
+      <path d="m118 126 11 5-4 10-11-5Zm10 8 6 2m-8 2 6 3" fill="#a6ada8"/>
+    </g>
+    <g class="alt p-activity">
+      <!-- Near shoulder to wrist, then an enlarged three-toed paw reaching forward. -->
+      <path class="fore" d="M94 119Q102 134 119 125L134 108Q144 105 144 97Q146 88 139 86Q137 79 131 82Q124 76 118 83Q113 83 112 92L105 111Q99 108 94 119Z"/>
+      <path d="M116 88q-4-3-3-9 4 2 6 5Zm10-6q-2-4 1-9 3 3 3 9Zm11 3q0-5 5-8 1 5-1 10Z" fill="#fff0cf" stroke="#7a6d63" stroke-width="1"/>
+      <path class="soft" d="m119 90 2 5m7-9 2 5m7-2 1 5"/>
+    </g>
+    <path class="impact" d="M126 57q-6 11-9 18m20-21q-5 12-9 20m18-15q-3 9-7 17" fill="none" stroke="#d7a492" stroke-width="1.9"/>
+  </g>
+</svg>

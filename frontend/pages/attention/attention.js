@@ -31,7 +31,7 @@ function syncPet() {
     Promise.resolve(bridge?.setTickEnabled?.(needsTick)).catch(()=>{hostTickEnabled=null;});
   }
   const state = detectionState();
-  const payload={state,reminder:Boolean(reminder),label:reminder?'待检查':detectionLabels[state]};
+  const payload={state,reminder:Boolean(reminder),reminderReason:['timed','activity'].includes(reminder)?reminder:null};
   const key=JSON.stringify(payload);
   if(key!==petStatus) {petStatus=key;Promise.resolve(bridge?.publishStatus?.(payload)).catch(()=>{petStatus='';});}
 }

@@ -33,6 +33,11 @@ final class CatWindow: NSPanel {
     }
 }
 
+final class CursorPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
 final class WorkPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
@@ -46,8 +51,14 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var panelView: WKWebView!
     var petView: WKWebView!
     var statusItem: NSStatusItem!
+    var companion: CursorPanel!
+    var companionView: WKWebView!
+    var companionTimer: Timer?
+    var companionEnabled = true
     var status = "idle"
+    var followsDock = true
     var hasReminder = false
+    var reminderReason: String?
     var tickTimer: Timer?
     var activity: NSObjectProtocol?
     var hiddenTickCount = 0
@@ -68,11 +79,21 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             pet.level = .floating
             pet.hidesOnDeactivate = false
             pet.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            let work = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 700)
-            pet.setFrameOrigin(NSPoint(x: work.maxX - 180, y: work.minY + 22))
+            if let screen = NSScreen.screens.first { pet.setFrameOrigin(dockOrigin(screen)) }
             petView = try makeView(plugin.pet, petOnly: true)
             petView.setValue(false, forKey: "drawsBackground")
             pet.contentView = petView
+            companion = CursorPanel(contentRect:NSRect(x:0,y:0,width:58,height:56), styleMask:[.borderless,.nonactivatingPanel], backing:.buffered, defer:false)
+            companion.isOpaque = false
+            companion.backgroundColor = .clear
+            companion.hasShadow = false
+            companion.ignoresMouseEvents = true
+            companion.hidesOnDeactivate = false
+            companion.level = .floating
+            companion.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+            companionView = try makeView("frontend/pages/attention-pet/companion.html", petOnly:true, follower:true)
+            companionView.setValue(false, forKey:"drawsBackground")
+            companion.contentView = companionView
             panel = WorkPanel(contentRect: NSRect(x: 0, y: 0, width: 268, height: 250),
                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.level = .floating
@@ -83,17 +104,25 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             panel.delegate = self
             panelView = try makeView(plugin.panel, petOnly: false)
             panel.contentView = panelView
-            pet.moveGroup = { [weak self] point in self?.place(point, expanded: self?.panel.isVisible == true) }
+            pet.moveGroup = { [weak self] point in
+                guard let self = self else { return }
+                self.followsDock = false
+                self.place(point, expanded: self.panel.isVisible)
+            }
             pet.toggle = { [weak self] in self?.togglePanel() }
             NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
             let menu = NSMenu()
             menu.addItem(withTitle: "打开注意力工作台", action: #selector(openPanel), keyEquivalent: "").target = self
+            let followerItem = menu.addItem(withTitle:"鼠标旁的小猫", action:#selector(toggleCompanion(_:)), keyEquivalent:"")
+            followerItem.target = self
+            followerItem.state = .on
             menu.addItem(withTitle: "退出 \(displayName)", action: #selector(quit), keyEquivalent: "q").target = self
             statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: displayName)
             statusItem.button?.toolTip = displayName
             statusItem.menu = menu
             pet.orderFrontRegardless()
+            showCompanion()
             if verify || CommandLine.arguments.contains("--show-panel") { openPanel() }
         } catch {
             let alert = NSAlert(error: error)
@@ -102,14 +131,14 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
     }
 
-    func makeView(_ path: String, petOnly: Bool) throws -> WKWebView {
+    func makeView(_ path: String, petOnly: Bool, follower: Bool = false) throws -> WKWebView {
         let url = root.appendingPathComponent(path).standardizedFileURL
-        guard url.path.hasPrefix(root.appendingPathComponent("frontend/pages").path + "/"),
+        guard url.path.hasPrefix(root.appendingPathComponent("frontend/pages").standardizedFileURL.path + "/"),
               FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = verify ? .nonPersistent() : .default()
-        cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "desktop")
-        let methods = petOnly ? ["openPanel","startDrag","menu"] : ["sample","requestPermission","hidePanel"] + (verify ? ["verifyHiddenReminder"] : [])
+        if !follower { cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "desktop") }
+        let methods = follower ? [] : petOnly ? ["openPanel","startDrag","menu"] : ["sample","requestPermission","hidePanel"] + (verify ? ["verifyHiddenReminder"] : [])
         let names = try JSONSerialization.data(withJSONObject: methods)
         let js = """
         (() => {
@@ -125,13 +154,13 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             api.onTick = listen('traceattention:tick');
             api.onOpenReminder = listen('traceattention:openReminder');
             api.setTickEnabled = enabled => send({action:'timer', enabled:enabled === true});
-            api.publishStatus = ({state,reminder}) => send({action:'status', state, reminder:reminder === true});
+            api.publishStatus = ({state,reminder,reminderReason}) => send({action:'status', state, reminder:reminder === true, reminderReason});
           }
           window.traceattention = Object.freeze(api);
         })();
         """
         cfg.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        if petOnly {
+        if petOnly && !follower {
             cfg.userContentController.addUserScript(WKUserScript(source: "document.addEventListener('contextmenu',e=>{e.preventDefault();window.traceattention.menu()})", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
         let view = WKWebView(frame: .zero, configuration: cfg)
@@ -156,6 +185,8 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                       let reminder = data["reminder"] as? Bool {
                 status = state
                 hasReminder = reminder
+                let reason = data["reminderReason"] as? String
+                reminderReason = reminder && ["timed","activity"].contains(reason ?? "") ? reason : nil
                 sendPetStatus()
             } else { replyHandler(nil, "未知状态"); return }
             replyHandler(true, nil)
@@ -191,7 +222,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 self.petView.evaluateJavaScript("""
                   (() => {const badge=document.getElementById('status');
                    return badge && badge.getBoundingClientRect().width>0 && !badge.hidden &&
-                     badge.dataset.kind==='reminder' && badge.textContent==='待检查';})()
+                     document.getElementById('pet').dataset.pose==='timed' && badge.dataset.kind==='reminder' && badge.textContent==='待检查';})()
                   """) { visible, error in
                     if let error = error { replyHandler(nil,error.localizedDescription); return }
                     guard (visible as? Bool) == true else {
@@ -228,7 +259,8 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if webView === petView { sendPetStatus() }
+        if webView === petView || webView === companionView { sendPetStatus() }
+        if webView === companionView { return }
         loadedViews.insert(ObjectIdentifier(webView))
         guard verify, loadedViews.count == 2, !startedVerification else { return }
         startedVerification = true
@@ -272,19 +304,76 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                          max(f.minY - center.y, 0, center.y - f.maxY))
         }
         guard let visible = NSScreen.screens.min(by: { distance($0) < distance($1) })?.visibleFrame else { return }
-        let side = expanded ? max(0, (pane.width - cat.width) / 2) : 0
-        let below = expanded ? pane.height + 4 : 0
-        let x = max(visible.minX + side, min(origin.x, visible.maxX - cat.width - side))
-        let y = max(visible.minY + below, min(origin.y, visible.maxY - cat.height))
+        func clamp(_ value: CGFloat, _ lower: CGFloat, _ upper: CGFloat) -> CGFloat {
+            max(lower, min(upper, value))
+        }
+        let x = clamp(origin.x, visible.minX, visible.maxX - cat.width)
+        let y = clamp(origin.y, visible.minY, visible.maxY - cat.height)
         pet.setFrameOrigin(NSPoint(x: x, y: y))
-        if expanded { panel.setFrameOrigin(NSPoint(x: x + (cat.width - pane.width) / 2, y: y - below)) }
+        if expanded {
+            let above = visible.maxY - y - cat.height, below = y - visible.minY
+            let useAbove = below < pane.height + 4 && above >= below
+            let panelY = useAbove ? y + cat.height + 4 : y - pane.height - 4
+            panel.setFrameOrigin(NSPoint(x: clamp(x + (cat.width - pane.width) / 2, visible.minX, visible.maxX - pane.width),
+                                         y: clamp(panelY, visible.minY, visible.maxY - pane.height)))
+        }
     }
 
-    @objc func screenChanged() { place(pet.frame.origin, expanded: panel.isVisible) }
-    func sendPetStatus() {
-        petView.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('traceattention:status',{detail:status}))",
-                                    arguments: ["status":["state":status,"reminder":hasReminder]], in: nil, in: .page, completionHandler: nil)
+    func dockOrigin(_ screen: NSScreen) -> NSPoint {
+        let work = screen.visibleFrame, frame = screen.frame, size = pet.frame.size
+        if work.minX - frame.minX > 4 {
+            return NSPoint(x: work.minX, y: work.midY - size.height / 2)
+        }
+        if frame.maxX - work.maxX > 4 {
+            return NSPoint(x: work.maxX - size.width, y: work.midY - size.height / 2)
+        }
+        return NSPoint(x: work.midX - size.width / 2, y: work.minY)
     }
+
+    @objc func screenChanged() {
+        let origin = followsDock ? NSScreen.screens.first.map(dockOrigin) ?? pet.frame.origin : pet.frame.origin
+        place(origin, expanded: panel.isVisible)
+    }
+    func sendPetStatus() {
+        for view in [petView, companionView] {
+            view?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('traceattention:status',{detail:status}))",
+                                      arguments:["status":["state":status,"reminder":hasReminder,"reminderReason":(reminderReason as Any?) ?? NSNull()]], in:nil, in:.page, completionHandler:nil)
+        }
+    }
+
+    func positionCompanion() {
+        let pointer = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) else { return }
+        let frame = screen.frame, size = companion.frame.size, gap: CGFloat = 12
+        let x = pointer.x + gap + size.width <= frame.maxX ? pointer.x + gap : pointer.x - gap - size.width
+        let y = pointer.y - gap - size.height >= frame.minY ? pointer.y - gap - size.height : pointer.y + gap
+        let origin = NSPoint(x: min(max(x,frame.minX),frame.maxX-size.width), y:min(max(y,frame.minY),frame.maxY-size.height))
+        if companion.frame.origin != origin { companion.setFrameOrigin(origin) }
+    }
+
+    func showCompanion() {
+        guard companionEnabled, companionTimer == nil, companion != nil else { return }
+        positionCompanion()
+        companion.orderFrontRegardless()
+        let timer = Timer(timeInterval:1.0/30, repeats:true) { [weak self] _ in self?.positionCompanion() }
+        RunLoop.main.add(timer, forMode:.common)
+        companionTimer = timer
+    }
+
+    func hideCompanion() {
+        companionTimer?.invalidate()
+        companionTimer = nil
+        companion?.orderOut(nil)
+    }
+
+    @objc func toggleCompanion(_ item: NSMenuItem) {
+        companionEnabled.toggle()
+        item.state = companionEnabled ? .on : .off
+        if companionEnabled { showCompanion() } else { hideCompanion() }
+    }
+    func applicationDidHide(_ notification: Notification) { hideCompanion() }
+    func applicationDidUnhide(_ notification: Notification) { showCompanion() }
+    func applicationWillTerminate(_ notification: Notification) { hideCompanion() }
 
     func setTicks(_ enabled: Bool) {
         guard enabled != (tickTimer != nil) else { return }
@@ -330,22 +419,30 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     func verifyGeometry() -> [String: Any] {
-        let original = pet.frame.origin, oldPanel = panel.frame
+        let original = pet.frame.origin
         guard let visible = pet.screen?.visibleFrame else { return ["passed": false] }
-        let target = NSPoint(x: original.x > visible.midX ? visible.minX : visible.maxX - pet.frame.width,
-                             y: visible.minY)
-        place(target, expanded: true)
-        let c = pet.frame, p = panel.frame
-        let moved = c.origin != original && p.origin != oldPanel.origin
-        let follows = abs((c.minX - original.x) - (p.minX - oldPanel.minX)) < 1 &&
-                      abs((c.minY - original.y) - (p.minY - oldPanel.minY)) < 1
-        let ratio = p.width * p.height / (c.width * c.height)
-        let gap = c.minY - p.maxY
-        let contained = visible.contains(c) && visible.contains(p)
-        let passed = moved && follows && contained && abs(c.midX - p.midX) < 1 && gap == 4 && ratio <= 3
-        place(original, expanded: true)
-        return ["passed": passed, "movedTogether": moved && follows, "withinVisibleFrame": contained,
-                "gapPoints": gap, "panelWidth": p.width, "panelHeight": p.height, "areaRatio": ratio]
+        let x = visible.midX - pet.frame.width / 2
+        var contained = true, stable = true, aligned = true
+        for y in [visible.minY, visible.maxY - pet.frame.height] {
+            place(NSPoint(x: x, y: y), expanded: false)
+            let before = pet.frame
+            place(before.origin, expanded: true)
+            let card = panel.frame
+            let gap = y == visible.minY ? card.minY - before.maxY : before.minY - card.maxY
+            contained = contained && visible.contains(before) && visible.contains(card)
+            stable = stable && before == pet.frame
+            aligned = aligned && abs(gap - 4) < 1 && abs(before.midX - card.midX) < 1
+        }
+        let prior = panel.frame, cat = pet.frame
+        let delta: CGFloat = 10
+        place(NSPoint(x:cat.minX + delta, y:cat.minY - delta), expanded:true)
+        let follows = abs(panel.frame.minX - prior.minX - delta) < 1 && abs(panel.frame.minY - prior.minY + delta) < 1
+        let ratio = prior.width * prior.height / (cat.width * cat.height)
+        place(original, expanded:true)
+        return ["passed":contained && stable && aligned && follows && ratio <= 3,
+                "movedTogether":follows, "withinVisibleFrame":contained, "stableOnExpand":stable,
+                "aboveAndBelow":aligned, "panelWidth":prior.width, "panelHeight":prior.height, "areaRatio":ratio]
+
     }
     @objc func quit() { NSApp.terminate(nil) }
 }

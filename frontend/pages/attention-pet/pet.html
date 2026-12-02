@@ -9,8 +9,10 @@
   <script src="pet.js" defer></script>
 </head>
 <body>
-  <button id="pet" aria-label="展开或收起任务卡" title="展开或收起任务卡"><img src="cat.svg" alt="" draggable="false"></button>
-  <span id="status" role="status" hidden></span>
+  <button id="pet" type="button" data-pose="idle" aria-label="待开始 · 展开或收起任务卡" title="待开始 · 展开或收起任务卡">
+    <img src="cat.svg#idle" alt="" draggable="false">
+    <span id="status" data-kind="idle" role="status" aria-atomic="true">待开始</span>
+  </button>
   <div class="handle" title="拖动小猫"></div>
 </body>
 </html>

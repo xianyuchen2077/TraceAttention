@@ -79,8 +79,7 @@
           ]
         }
       ],
-      "icon": "frontend/pages/attention-pet/icon.png",
-      "signAndEditExecutable": false
+      "icon": "frontend/pages/attention-pet/icon.ico"
     },
     "nsis": {
       "oneClick": false,

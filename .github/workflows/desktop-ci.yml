@@ -56,6 +56,10 @@ jobs:
               [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == "$id" ]] || return 1
               executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
               test -x "$bundle/Contents/MacOS/$executable"
+              local icon
+              icon=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist")
+              if [[ "$icon" != *.icns ]]; then icon="$icon.icns"; fi
+              cmp frontend/pages/attention-pet/icon.icns "$bundle/Contents/Resources/$icon"
               codesign --verify --deep --strict "$bundle"
               ditto -c -k --keepParent "$bundle" "ci-artifacts/$name-macOS.zip"
               return
@@ -75,6 +79,8 @@ jobs:
           $bundle = 'dist/win-unpacked'
           $exe = Get-ChildItem -LiteralPath $bundle -File | Where-Object { $_.Name -ceq 'TraceAttention.exe' }
           if (!$exe) { throw 'Missing exact executable name: TraceAttention.exe' }
+          python scripts/verify-windows-app-icon.py $exe.FullName frontend/pages/attention-pet/icon.ico
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $stream = $exe.OpenRead()
           try {
             if ($stream.ReadByte() -ne 0x4D -or $stream.ReadByte() -ne 0x5A) { throw 'Invalid Windows executable' }

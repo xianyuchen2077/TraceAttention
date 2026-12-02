@@ -132,6 +132,18 @@ function render() {
     view.innerHTML=hero('本轮回顾',session.goal)+card('回顾草稿',`<details><summary>查看本轮记录</summary><p>任务模式 · ${M.modes[session.mode].name}</p>${evidence(session)}<p>已完成 · ${E(session.completed.join('、') || '尚未标记')}</p><p>交付进展 · ${E(session.progress || '未填写')}</p><p>自由回忆 · ${E(session.recall || '未保存')}</p><p>自述活动线索 · ${E(session.corrections.join('、') || '未添加')}</p></details>`+field('notes','想留下的回顾（可选）','',true)+'<div class="actions">'+button('save-report','保存到本机',true)+button('skip-report','跳过保存并结束')+button('back','继续工作')+'</div>');
   }
   if(screen==='work'){
+    const detector = detectionState();
+    if (detector === 'denied' || detector === 'unavailable') {
+      const mac = typeof bridge?.openRecordingSettings === 'function';
+      const hint = mac && detector === 'denied'
+        ? '未获授权。在录屏设置中允许当前应用，返回后重新检测。'
+        : '当前无法读取前台窗口。请回到已解锁的本机桌面，再重新检测。';
+      const existing = view.querySelector('[data-action="sampling"]');
+      if (existing) existing.remove();
+      view.insertAdjacentHTML('afterbegin','<section class="note"><p>'+hint+'</p>'+buttons(
+        mac && detector === 'denied' ? button('recording-settings','打开录屏设置',true) : '',
+        button('sampling','重新检测'))+'</section>');
+    }
     view.insertAdjacentHTML('afterbegin',`<button id="pending-check" data-action="check" ${reminder?'':'hidden'}>小猫提醒 · 现在核对</button>`);
   }
 }
@@ -233,6 +245,14 @@ document.addEventListener('click',async event=>{
           session.branches.push(...newBranches);
         } else {resetLive();session=confirmed;interval=minutes;session.settings={minutes,sustained};}
         goto('work');if(wantsSampling)document.querySelector('[data-action="sampling"]').click();break;
+      }
+      case 'recording-settings': {
+        if (screen !== 'work' || detectionState() !== 'denied' || !bridge?.openRecordingSettings) break;
+        let opened = false;
+        try { opened = (await bridge.openRecordingSettings())?.status === 'ok'; } catch {}
+        notice.textContent = opened ? '授权后返回，点「重新检测」。' :
+          '未能打开设置。请在系统设置的「隐私与安全性」中打开屏幕录制权限。';
+        break;
       }
       case 'sampling': {
         if(requesting)break;

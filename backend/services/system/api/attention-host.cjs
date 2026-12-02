@@ -135,6 +135,14 @@ async function startAttention(electron) {
   ]).popup({ window: pet }));
   app.on('activate', openPanel);
   app.on('second-instance', openPanel);
+  ipcMain.handle('traceattention:openRecordingSettings', async event => {
+    if (!owned(event, 'panel')) return {status:'denied'};
+    if (process.platform !== 'darwin') return {status:'unavailable'};
+    try {
+      await electron.shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+      return {status:'ok'};
+    } catch { return {status:'unavailable'}; }
+  });
   for (const method of ['sample', 'requestPermission']) {
     ipcMain.handle('traceattention:' + method, event => owned(event, 'panel') ? activity[method]() : { status: 'denied' });
   }

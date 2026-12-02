@@ -7,6 +7,7 @@ function createStudyWindows({BrowserWindow,screen,Menu,rootDir,testMode=false,al
   // 窗口一大，可移动范围就被挤到屏幕上部 1/3，看起来就像“只能横竖移动”。
   const petSize={width:105,height:115};
   const alive=w=>w&&!w.isDestroyed();
+  const icon=path.join(rootDir,'frontend/pages/attention-pet/icon.png');
   const preload=path.join(rootDir,'backend/services/learning/routes/preload.cjs');
   function lockNavigation(w) {
     w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -15,7 +16,7 @@ function createStudyWindows({BrowserWindow,screen,Menu,rootDir,testMode=false,al
   function sendState(w){if(alive(w)&&lastState)w.webContents.send('study:state',lastState);}
   function ensurePet() {
     if(alive(pet))return pet;
-    pet=new BrowserWindow({width:105,height:115,transparent:true,frame:false,alwaysOnTop:true,resizable:false,skipTaskbar:true,show:false,title:'TraceAttention 桌宠',webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+    pet=new BrowserWindow({icon,width:105,height:115,transparent:true,frame:false,alwaysOnTop:true,resizable:false,skipTaskbar:true,show:false,title:'TraceAttention 桌宠',webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true}});
     // 桌宠始终置顶：被浏览器/视频窗口盖住就失去了提醒的意义
     if(typeof pet.setAlwaysOnTop==='function'&&!testMode)pet.setAlwaysOnTop(true,'floating');
     const work=screen.getPrimaryDisplay().workArea;
@@ -36,7 +37,7 @@ function createStudyWindows({BrowserWindow,screen,Menu,rootDir,testMode=false,al
       if(target)panel.webContents.send('study:navigate',target);return panel;
     }
     const work=screen.getPrimaryDisplay().workArea;
-    panel=new BrowserWindow({width:Math.min(1280,work.width-60),height:Math.min(840,work.height-45),minWidth:940,minHeight:600,show:false,backgroundColor:'#f4ead7',title:'TraceAttention · 学习伙伴（低保真演示）',autoHideMenuBar:true,webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+    panel=new BrowserWindow({icon,width:Math.min(1280,work.width-60),height:Math.min(840,work.height-45),minWidth:940,minHeight:600,show:false,backgroundColor:'#f4ead7',title:'TraceAttention · 学习伙伴（低保真演示）',autoHideMenuBar:true,webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true}});
     lockNavigation(panel);
     panel.loadFile(path.join(rootDir,'frontend/pages/study-panel/panel.html'));
     panel.webContents.on('did-finish-load',()=>{sendState(panel);if(alive(panel))panel.webContents.send('study:navigate',pendingTarget);});

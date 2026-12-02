@@ -10,7 +10,7 @@
   const ui = window.createPanelState();
   let state = null;
   const ai=window.TraceAttentionAI.create({api,onChange:()=>render(),onNotice:showNotice});
-  const cases=window.TraceAttentionCases.create({getState:()=>state,execute,openView:setView,onChange:render,onNotice:showNotice,flushAll:flushDrafts,isLocked:()=>ordinaryLocked(),onEditStep:openEditor});
+  const cases=window.TraceAttentionCases.create({getState:()=>state,getTutorial:()=>ui.tutorialFor(state),execute,openView:setView,onChange:render,onNotice:showNotice,flushAll:flushDrafts,isLocked:()=>ordinaryLocked(),onEditStep:openEditor});
   const activeTask = () => state?.tasks.find(t=>t.id===state.activeTaskId);
   const unfinished = taskId => [...state.rounds].reverse().find(r=>r.taskId===taskId&&r.status!=='ended');
   const selectedStep = t => t?.steps.find(v=>v.id===t.currentStepId);
@@ -19,9 +19,7 @@
   const materialPosition=t=>['external','document'].includes(t.materialMode)?t.material.position:window.OSLearningMaterial.position({taskId:t.id,tab:ui.materialTab});
   const ordinaryLocked = () => !!(ui.busy||ui.flowBusy||ui.closing);
   const tutorial = () => state?.runtime?.tutorial || null;
-  // 没走完两个案例就不算“正式使用”：首页只显示引导。已有任务不会被删除，
-  // 可以从“我的任务”继续，只是首页暂时不把它们当主入口。
-  const onboardingActive = () => {const x=tutorial();return !!(x&&!x.completedAt);};
+  const onboardingActive = () => !!ui.tutorialFor(state);
   const disabled = safe => ordinaryLocked()&&!safe?' disabled':'';
   const button = (label,action,{primary=false,link=false,safe=false,attrs='',classes=''}={}) =>
     `<button type="button" data-action="${e(action)}" class="${primary?'primary ':''}${link?'link ':''}${classes}"${safe?' data-stop="true"':''}${disabled(safe)} ${attrs}>${e(label)}</button>`;
@@ -80,8 +78,9 @@
   }
   // 新手引导的“指路”层：找到当前页面该点的按钮，画高亮框并放一个说明气泡。
   // 只提示、不拦截点击；按钮仍由用户自己按。
-  let coachKey='';
+  let coachKey='',coachTries=0,coachTimer=null;
   function removeCoach(){
+    clearTimeout(coachTimer);
     coachKey='';
     for(const id of ['coach-ring','coach-bubble'])document.getElementById(id)?.remove();
   }
@@ -117,7 +116,7 @@
     const sig=`${info.key}|${info.title}|${info.text}`;
     if(bubble.dataset.sig!==sig){
       bubble.dataset.sig=sig;
-      bubble.innerHTML=`<div class="coach-title">${e(info.title)}</div><p>${e(info.text)}</p><div class="coach-actions">${button('跳过引导，直接使用','onboarding-skip',{link:true,safe:true})}</div>`;
+      bubble.innerHTML=`<div class="coach-title">${e(info.title)}</div><p>${e(info.text)}</p><div class="coach-actions">${button('关闭引导','onboarding-skip',{link:true,safe:true})}</div>`;
     }
     bubble.hidden=false;
     const width=Math.min(360,Math.max(280,rect.width+40));
@@ -160,7 +159,7 @@
       <p class="small guide-order">顺序：<strong>① 先做「学习 HCI 课件」</strong>，再 <strong>② 做「梳理自动控制作业」</strong>。中途不想继续，可以随时跳过。</p>
       <div class="tutorial-track">${tutorialCaseCard('hci','学习 HCI 课件','课件学习 · 97 页',1,first===1)}${tutorialCaseCard('control','梳理自动控制作业','作业准备 · 2 页',2,first===2)}</div>
       ${done?`<div class="saved"><span class="mark">✓</span><strong>两个案例都走完了</strong><span class="small">接下来可以用它做自己的学习任务。</span></div><div class="actions">${button('开始正式使用','onboarding-complete',{primary:true})}</div>`
-        :`<div class="actions">${button('跳过引导，直接使用','onboarding-skip',{link:true})}</div><p class="small">跳过不会删除任何东西；以后可以在「设置 → 新手引导」重新打开。</p>`}</div>
+        :`<div class="actions">${button('关闭引导','onboarding-skip',{link:true})}</div><p class="small">跳过不会删除任何东西；以后可以在「设置 → 新手引导」重新打开。</p>`}</div>
       ${own?`<div class="card"><h2>你原来的任务还在</h2><p class="muted">${e(own.title)}</p><p class="small">引导期间首页先展示教程；你的任务、回顾和记录都没有被删除，可以从“我的任务”继续。</p><div class="actions">${button('去我的任务','go-tasks',{link:true})}</div></div>`:''}
       ${companion('不会的地方可以随时回看，演示案例不会变成你的正式任务。')}`;
   }
@@ -332,11 +331,11 @@
     const watchText=!f.enabled?'当前关闭':watch?.running?'正在读取前台窗口':(watch?.label||'本轮开始学习后才会读取');
     return `${heading('由我决定怎样辅助','AI 辅助、记录、邀请和专注提醒分别设置。','设置')}${errorBox()}${ai.settingsView(ordinaryLocked())}
       ${state.runtime.pendingSave?`<div class="error"><p>停止已生效，还有一项停止状态待保存。</p><div class="actions compact">${button('重试保存停止状态','retry-persistence',{safe:true})}</div></div>`:''}
-      <div class="card"><h2>新手引导</h2><div class="setting"><p class="setting-help">${tutorialDone?(tut?.skipped?'已跳过新手引导，首页直接进入正式使用。':'已完成两个演示案例，首页直接进入正式使用。'):'当前进度：两个案例中已走完 '+tutorialCount+' 个。每个案例需要“采用大纲 → 完成一小步 → 保存一块回顾”。'}</p></div><div class="actions compact">${button('重新走一遍新手引导','onboarding-reset',{link:true})}</div><p class="small">只重置引导状态，已确认的任务、回顾和记录都保留。</p></div>
+      <div class="card"><h2>新手引导</h2><div class="setting"><p class="setting-help">${tutorialDone?(tut?.skipped?'已跳过新手引导，首页直接进入正式使用。':'已完成两个演示案例，首页直接进入正式使用。'):'可选演示：两个案例中已走完 '+tutorialCount+' 个。每个案例需要“采用大纲 → 完成一小步 → 保存一块回顾”。'}</p></div><div class="actions compact">${button('打开新手引导','onboarding-reset',{link:true})}</div><p class="small">引导仅在本次打开的窗口中显示，可以随时关闭。</p></div>
       <div class="card"><h2>本地模拟记录</h2><div class="setting"><label class="checkline"><input type="checkbox" id="pref-recording" data-pref="recording" ${p.recording?'checked':''}>允许本地模拟记录</label><p class="setting-help">只记录本轮在这里切换图解与自测的操作。桌面活动见下方“专注提醒”，两者分开保存。</p>${p.recording?`<div class="actions compact">${button(p.recordingPaused?'继续模拟记录':'暂停模拟记录','toggle-recording-pause',{safe:!p.recordingPaused,link:true})}${button('关闭模拟记录','stop-recording',{safe:true,link:true})}</div>`:''}</div><p class="small">关闭或暂停记录不会暂停学习，也不影响自己写回顾。已保存的历史线索仍可查看、修正或删除。</p></div>
       <div class="card"><h2>主动邀请</h2><div class="setting"><label class="checkline"><input type="checkbox" id="pref-invitations" data-pref="invitations" ${p.invitations?'checked':''}>允许主动邀请</label><p class="setting-help">只在你允许的学习节点轻轻问一次；稍后或拒绝后，同一节点不再追问。</p><div class="node-settings">${[['resume','接续时'],['stage','阶段自检时'],['end','结束时']].map(([key,label])=>`<label class="checkline"><input type="checkbox" id="node-${key}" data-node="${key}" ${p.nodes[key]?'checked':''}>${label}</label>`).join('')}</div></div><div class="setting"><label class="checkline"><input type="checkbox" id="pref-quiet" data-pref="quiet" ${p.quiet?'checked':''}>安静学习</label><p class="setting-help">暂时不出现主动邀请。当前轮次和记录许可都保留。</p></div></div>
       <div class="card"><h2>专注提醒</h2><div class="setting"><label class="checkline"><input type="checkbox" id="pref-focus" data-focus="enabled" ${f.enabled?'checked':''}>本轮学习时读取前台窗口</label><p class="setting-help">只读取前台窗口的进程名和标题，用来判断是否停留在抖音、B站等娱乐页面；不截图、不读取页面内容、不保存浏览历史。连续停留约 ${f.thresholdSec} 秒提醒一次，每轮最多 ${f.maxPerRound} 次；还没开始这一轮时要停留约 ${Math.max(f.thresholdSec*3,60)} 秒才提醒。<br>状态：${e(watchText)}</p></div><div class="actions compact">${button('模拟一次娱乐页面提醒','focus-demo')}${button('清除专注提醒记录','focus-clear',{link:true})}</div><p class="small">提醒不抢键盘焦点；回来、再给 5 分钟或这次不用都由你决定，不会被自动记为“分心”。</p></div>
-      ${tutorialDone?'':detail('classroom-tools','课堂演示工具 · 仅引导阶段使用',`<p class="small">载入情境会替换本原型的学习内容，并恢复记录与邀请默认关闭；不会改变电脑上的其他文件。</p><div class="tools-grid">${button('载入启动情境','load-startup')}${button('载入接续情境','load-resume')}${button('载入回顾情境','load-reflection')}</div><div class="tool-row"><h3>模拟一次节点</h3><p class="small">仍遵守许可、安静学习、当前轮次和同节点只问一次的规则。</p><div class="tools-grid">${button('模拟阶段邀请','node-stage')}${button('模拟接续邀请','node-resume')}${button('模拟结束邀请','node-end')}</div></div><div class="tool-row"><h3>演示保存失败与修复</h3><div class="tool-actions"><label for="failure-kind">下一次关键保存</label><select id="failure-kind"><option value="plan">确认计划</option><option value="round">开始／保存轮次</option><option value="reflection">保存回顾</option><option value="edit">保存编辑</option><option value="any">任意关键保存</option></select>${button('设置一次保存失败','fail-next')}</div><p class="small">先设置，再回到对应页面保存。暂存文字不会消耗这次模拟失败。</p></div><div class="tool-row"><h3>演示材料打不开</h3><p class="small">让当前任务的材料暂时不可用，再核对接续位置，体验替换材料或自行找到材料。</p>${button('让当前材料暂时不可用','material-unavailable')}</div>`)}${companion('不想被打扰，就按自己的节奏安静学。','rest')}`;
+      ${!onboardingActive()?'':detail('classroom-tools','课堂演示工具 · 仅引导阶段使用',`<p class="small">载入情境会替换本原型的学习内容，并恢复记录与邀请默认关闭；不会改变电脑上的其他文件。</p><div class="tools-grid">${button('载入启动情境','load-startup')}${button('载入接续情境','load-resume')}${button('载入回顾情境','load-reflection')}</div><div class="tool-row"><h3>模拟一次节点</h3><p class="small">仍遵守许可、安静学习、当前轮次和同节点只问一次的规则。</p><div class="tools-grid">${button('模拟阶段邀请','node-stage')}${button('模拟接续邀请','node-resume')}${button('模拟结束邀请','node-end')}</div></div><div class="tool-row"><h3>演示保存失败与修复</h3><div class="tool-actions"><label for="failure-kind">下一次关键保存</label><select id="failure-kind"><option value="plan">确认计划</option><option value="round">开始／保存轮次</option><option value="reflection">保存回顾</option><option value="edit">保存编辑</option><option value="any">任意关键保存</option></select>${button('设置一次保存失败','fail-next')}</div><p class="small">先设置，再回到对应页面保存。暂存文字不会消耗这次模拟失败。</p></div><div class="tool-row"><h3>演示材料打不开</h3><p class="small">让当前任务的材料暂时不可用，再核对接续位置，体验替换材料或自行找到材料。</p>${button('让当前材料暂时不可用','material-unavailable')}</div>`)}${companion('不想被打扰，就按自己的节奏安静学。','rest')}`;
   }
   function draftStatus(d) {return d.rev===d.savedRev?'文字已暂存；还没有替你确认。':'修改会暂存，确认范围仍由你决定。';}
 
@@ -682,9 +681,9 @@
       case 'stop-recording':await execute('prefs.update',{recording:false});break;
       case 'toggle-recording-pause':await execute('prefs.update',{recordingPaused:!state.prefs.recordingPaused});break;
       case 'retry-persistence':await execute('persistence.retry');break;
-      case 'onboarding-skip':openModal({title:'跳过新手引导？',message:'可以直接进入正式使用。两份演示案例会留在「我的任务」里，随时可以回看。',items:['跳过不会删除任何任务、回顾或记录。','以后可以在「设置 → 新手引导」重新打开。'],cancelLabel:'继续引导',confirmLabel:'跳过，直接使用',confirm:async()=>{const result=await execute('onboarding.skip');if(result.ok){closeModal();ui.allTasks=false;showNotice('已跳过引导，可以创建自己的任务了。');setView('home');}else{ui.modal.error=result.error;render();}}});break;
-      case 'onboarding-complete':{const result=await execute('onboarding.complete');if(result.ok){ui.allTasks=false;showNotice('新手引导完成：现在可以创建自己的学习任务了。演示案例收在“我的任务”里。');setView('home');}break;}
-      case 'onboarding-reset':{const result=await execute('onboarding.reset');if(result.ok)showNotice('新手引导已重新打开；已有任务和回顾都保留。');break;}
+      case 'onboarding-skip':ui.guideOpen=false;removeCoach();setView('home');break;
+      case 'onboarding-complete':{const result=await execute('onboarding.complete');if(result.ok){ui.guideOpen=false;ui.allTasks=false;showNotice('新手引导完成：现在可以创建自己的学习任务了。演示案例收在“我的任务”里。');setView('home');}break;}
+      case 'onboarding-reset':{const result=await execute('onboarding.reset');if(result.ok){ui.guideOpen=true;setView('home');}break;}
       case 'invite-accept':case 'invite-later':case 'invite-reject':await execute('invitation.respond',{response:action.slice(7)});break;
       case 'load-startup':case 'load-resume':case 'load-reflection':loadScenario(action.slice(5));break;
       case 'node-stage':case 'node-resume':case 'node-end':{const result=await execute('demo.node',{node:action.slice(5)});if(result.ok&&result.data?.suppressed)showNotice('未出现邀请：可能尚未许可、正在安静学习、当前轮次不在此节点、同节点已问过，或正在编辑。');else if(result.ok)showNotice('已模拟当前节点；你可以自己决定要不要回应。');break;}

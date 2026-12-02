@@ -1,6 +1,11 @@
 'use strict';
 const electron = require('electron');
 const path = require('node:path');
+if (process.platform === 'darwin' && !electron.app.isPackaged) {
+  electron.app.whenReady().then(() => {
+    electron.app.dock.setIcon(path.join(electron.app.getAppPath(), 'frontend/pages/attention-pet/icon.png'));
+  });
+}
 const appData = electron.app.getPath('appData');
 if (!process.argv.includes('--study-demo') && !electron.app.commandLine.hasSwitch('user-data-dir') &&
     electron.app.getPath('userData') === path.join(appData, 'TraceAttention')) {

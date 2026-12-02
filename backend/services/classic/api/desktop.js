@@ -34,17 +34,7 @@ function formatUptime(seconds) {
   return `${hours}小时${mins}分钟`;
 }
 
-// 获取应用图标路径（支持多种格式回退）
-function getAppIcon() {
-  const iconFormats = ['icon.png', 'icon.ico', 'icon.svg'];
-  for (const format of iconFormats) {
-    const iconPath = path.join(__dirname, '../../../../frontend/assets', format);
-    if (fs.existsSync(iconPath)) {
-      return iconPath;
-    }
-  }
-  return null; // 如果都不存在，返回 null，使用系统默认图标
-}
+const appIcon = path.join(__dirname, '../../../../frontend/pages/attention-pet/icon.png');
 
 // 宠物大小配置（放在顶部方便引用）
 const petSizeConfig = {
@@ -58,7 +48,6 @@ function createPetWindow() {
   const alwaysOnTop = store.get('alwaysOnTop', false);
   const petSize = store.get('petSize', 'medium');
   const sizeConfig = petSizeConfig[petSize] || petSizeConfig.medium;
-  const appIcon = getAppIcon();
   
   const options = {
     width: sizeConfig.width,
@@ -75,9 +64,7 @@ function createPetWindow() {
     }
   };
   
-  if (appIcon) {
-    options.icon = appIcon;
-  }
+  options.icon = appIcon;
   
   petWindow = new BrowserWindow(options);
 
@@ -115,7 +102,6 @@ function createChatWindow() {
     return;
   }
 
-  const appIcon = getAppIcon();
   
   const options = {
     width: config.window.chatWidth,
@@ -133,9 +119,7 @@ function createChatWindow() {
     }
   };
   
-  if (appIcon) {
-    options.icon = appIcon;
-  }
+  options.icon = appIcon;
   
   chatWindow = new BrowserWindow(options);
 
@@ -165,7 +149,6 @@ function createSettingsWindow() {
     return;
   }
 
-  const appIcon = getAppIcon();
   
   const options = {
     width: config.window.settingsWidth,
@@ -182,9 +165,7 @@ function createSettingsWindow() {
     }
   };
   
-  if (appIcon) {
-    options.icon = appIcon;
-  }
+  options.icon = appIcon;
   
   settingsWindow = new BrowserWindow(options);
 

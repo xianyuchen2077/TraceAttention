@@ -94,3 +94,23 @@ test('跳过之后可在设置里重新打开引导',async()=>{
  assert.equal(s.onboarding.skipped,false);
  assert.equal(s.runtime.tutorial.completedAt,null);
 });
+
+test('引导只在主动打开的学习面板显示，新窗口保留原案例进度',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const context={window:{}};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/pages/study-panel/objects/PanelState.js'),'utf8'),context);
+ const create=context.window.createPanelState;
+ const engine=await setup();
+ const panel=create();
+ assert.equal(panel.tutorialFor(engine.snapshot()),null);
+ await walkCase(engine,'hci');
+ const existing=engine.snapshot();
+ assert.equal(existing.runtime.tutorial.cases.hci.done,true);
+ assert.equal(panel.tutorialFor(existing),null);
+ panel.guideOpen=true;
+ assert.equal(panel.tutorialFor(existing),existing.runtime.tutorial);
+ assert.equal(create().tutorialFor(existing),null);
+ panel.guideOpen=false;
+ assert.equal(panel.tutorialFor(existing),null);
+ assert.deepEqual(engine.snapshot().tasks,existing.tasks);
+});

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('traceattention', {
   publishStatus: ({state, reminder, reminderReason}) => ipcRenderer.invoke('traceattention:publishStatus', {state, reminder, reminderReason}),
   setTickEnabled: enabled => ipcRenderer.invoke('traceattention:setTickEnabled', enabled === true),
   onStatus: subscribe('status'), onTick: subscribe('tick'), onOpenReminder: subscribe('openReminder'),
+  ...(process.platform === 'darwin' ? {openRecordingSettings:invoke('openRecordingSettings')} : {}),
   sample: invoke('sample'), requestPermission: invoke('requestPermission'),
   openPanel: invoke('openPanel'), hidePanel: invoke('hidePanel'), closePanel: invoke('hidePanel'), openStudy: invoke('openStudy'),
   startDrag() {

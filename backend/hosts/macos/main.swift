@@ -118,7 +118,11 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             followerItem.state = .on
             menu.addItem(withTitle: "退出 \(displayName)", action: #selector(quit), keyEquivalent: "q").target = self
             statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-            statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: displayName)
+            if let menuIcon = NSImage(contentsOf: root.appendingPathComponent("frontend/pages/attention-pet/icon.png")) {
+                menuIcon.size = NSSize(width: 18, height: 18)
+                menuIcon.accessibilityDescription = displayName
+                statusItem.button?.image = menuIcon
+            }
             statusItem.button?.toolTip = displayName
             statusItem.menu = menu
             pet.orderFrontRegardless()
@@ -138,7 +142,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = verify ? .nonPersistent() : .default()
         if !follower { cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "desktop") }
-        let methods = follower ? [] : petOnly ? ["openPanel","startDrag","menu"] : ["sample","requestPermission","hidePanel"] + (verify ? ["verifyHiddenReminder"] : [])
+        let methods = follower ? [] : petOnly ? ["openPanel","startDrag","menu"] : ["sample","requestPermission","openRecordingSettings","hidePanel"] + (verify ? ["verifyHiddenReminder"] : [])
         let names = try JSONSerialization.data(withJSONObject: methods)
         let js = """
         (() => {
@@ -238,6 +242,9 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         } else if view === panelView && action == "hidePanel" {
             if panel.isVisible { pet.removeChildWindow(panel); panel.orderOut(nil) }
             replyHandler(true,nil)
+        } else if view === panelView && action == "openRecordingSettings" {
+            let settings = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
+            replyHandler(["status":NSWorkspace.shared.open(settings) ? "ok" : "unavailable"],nil)
         } else if view === panelView && action == "sample" {
             replyHandler(MacActivity.sample(),nil)
         } else if view === panelView && action == "requestPermission" {

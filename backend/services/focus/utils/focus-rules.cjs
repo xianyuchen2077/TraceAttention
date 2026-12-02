@@ -42,7 +42,7 @@ const STUDY = [
 
 // 本应用自己的窗口不参与判断，避免点开桌宠时被误认为分心。
 const IGNORED_TITLES = ['studypet','yuns桌面助手','学习面板','学习伙伴'];
-const IGNORED_PROCESSES = ['studypet'];
+const IGNORED_PROCESSES = ['studypet','traceattention'];
 
 function createRules({entertainment=ENTERTAINMENT,study=STUDY}={}) {
   return {
@@ -66,7 +66,7 @@ function classify(sample,rules=defaultRules) {
   const processName=typeof sample?.process==='string'?sample.process.toLowerCase():'';
   if(!title&&!processName)return {kind:'neutral',app:null,label:'未知窗口',matched:null};
   const haystack=`${title} ${processName}`.toLowerCase();
-  if(rules.ignoredTitles.some(value=>haystack.includes(value))||rules.ignoredProcesses.some(value=>processName===value))return {kind:'self',app:null,label:'StudyPet',matched:null};
+  if(rules.ignoredTitles.some(value=>haystack.includes(value))||rules.ignoredProcesses.some(value=>processName===value))return {kind:'self',app:null,label:'TraceAttention',matched:null};
   for(const item of rules.entertainment){const matched=match(item,haystack);if(matched)return {kind:'entertainment',app:item.app,label:item.label,matched};}
   for(const item of rules.study){const matched=match(item,haystack);if(matched)return {kind:'study',app:item.app,label:item.label,matched};}
   return {kind:'neutral',app:null,label:'其他窗口',matched:null};

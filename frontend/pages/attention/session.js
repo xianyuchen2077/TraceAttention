@@ -66,7 +66,7 @@ const AttentionSession = (() => {
   function observe(activity, previous, result, hostFocused = false) {
     if (result?.status !== 'ok' || !result.app?.trim()) return {previous, kind: 'empty'};
     activity.valid++;
-    if (hostFocused || /^(traceattention|StudyPet|Yuns桌面助手)$/i.test(result.app) ||
+    if (hostFocused || /^(TraceAttention(?: Native)?|StudyPet|Yuns桌面助手)$/i.test(result.app) ||
         (/^electron$/i.test(result.app) && /traceattention|StudyPet/i.test(result.title || ''))) {
       activity.workbench++;
       return {previous, kind: 'workbench'};

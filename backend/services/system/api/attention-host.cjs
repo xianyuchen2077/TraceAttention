@@ -44,7 +44,7 @@ async function startAttention(electron) {
     transparent: true, frame: false, alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false });
   pet.setAlwaysOnTop(true, 'floating');
   if (process.platform === 'darwin') pet.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  const panel = create('panel', { width: 268, height: 250, title: 'traceattention', parent: pet,
+  const panel = create('panel', { width: 268, height: 250, title: 'TraceAttention', parent: pet,
     frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     alwaysOnTop: true, skipTaskbar: true });
   panel.on('close', event => { if (!quitting) { event.preventDefault(); panel.hide(); } });

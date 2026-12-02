@@ -13,7 +13,7 @@ async function startStudyApp() {
   const dataArg=process.argv.find(x=>x.startsWith('--study-data-dir='));
   const dataDir=dataArg?path.resolve(dataArg.slice('--study-data-dir='.length)):path.join(app.getPath('appData'),'StudyPet-OS-Demo');
   fs.mkdirSync(dataDir,{recursive:true});
-  app.setName('StudyPet');app.setPath('userData',dataDir);
+  app.setName('TraceAttention');app.setPath('userData',dataDir);
   if(!app.requestSingleInstanceLock()){app.quit();return null;}
   const testMode=process.argv.includes('--study-test');
   const rootDir=path.join(__dirname,'../../../..');

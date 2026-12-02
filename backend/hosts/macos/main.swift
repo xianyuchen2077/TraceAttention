@@ -38,6 +38,7 @@ final class WorkPanel: NSPanel {
 }
 
 final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
+    let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "TraceAttention Native"
     let root = Bundle.main.resourceURL!
     let verify = CommandLine.arguments.contains("--verify-flow")
     var pet: CatWindow!
@@ -77,7 +78,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             panel.level = .floating
             panel.hidesOnDeactivate = false
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            panel.title = "traceattention"
+            panel.title = displayName
             panel.isReleasedWhenClosed = false
             panel.delegate = self
             panelView = try makeView(plugin.panel, petOnly: false)
@@ -87,10 +88,10 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
             let menu = NSMenu()
             menu.addItem(withTitle: "打开注意力工作台", action: #selector(openPanel), keyEquivalent: "").target = self
-            menu.addItem(withTitle: "退出 traceattention", action: #selector(quit), keyEquivalent: "q").target = self
+            menu.addItem(withTitle: "退出 \(displayName)", action: #selector(quit), keyEquivalent: "q").target = self
             statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-            statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "traceattention")
-            statusItem.button?.toolTip = "traceattention"
+            statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: displayName)
+            statusItem.button?.toolTip = displayName
             statusItem.menu = menu
             pet.orderFrontRegardless()
             if verify || CommandLine.arguments.contains("--show-panel") { openPanel() }

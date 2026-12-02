@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-app="dist/traceattention.app"
+app="dist/TraceAttention Native.app"
 contents="$app/Contents"
 resources="$contents/Resources"
 mkdir -p "$contents/MacOS" "$resources/frontend/pages" "$resources/plugins/traceattention" "$resources/verification" .cache/swift

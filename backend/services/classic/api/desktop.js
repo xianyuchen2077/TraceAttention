@@ -124,7 +124,7 @@ function createChatWindow() {
     frame: true,
     alwaysOnTop: false,
     resizable: true,
-    title: 'traceattention - 智能对话',
+    title: 'TraceAttention - 智能对话',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -174,7 +174,7 @@ function createSettingsWindow() {
     frame: true,
     alwaysOnTop: false,
     resizable: true,
-    title: 'traceattention - 设置',
+    title: 'TraceAttention - 设置',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -925,7 +925,7 @@ function createCustomMenu() {
           }
         },
         { type: 'separator' },
-        { label: '关于 traceattention', click: () => showAboutDialog() }
+        { label: '关于 TraceAttention', click: () => showAboutDialog() }
       ]
     }
   ];
@@ -939,8 +939,8 @@ function showAboutDialog() {
   const { dialog } = require('electron');
   dialog.showMessageBox({
     type: 'info',
-    title: '关于 traceattention',
-    message: 'traceattention',
+    title: '关于 TraceAttention',
+    message: 'TraceAttention',
     detail: `版本: 2.0.0\n作者: 齐匀升\n\n一个智能的桌面AI助手，支持多模型对话和屏幕视觉分析。`,
     buttons: ['确定']
   });

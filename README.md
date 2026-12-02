@@ -1,14 +1,14 @@
-# traceattention
+# TraceAttention
 
-traceattention 是一个全局悬浮的小猫桌面插件。点击猫身，在猫的正下方展开逐步任务卡；再点一次收起。拖动小猫的把手时，展开的卡片会跟随移动。macOS 菜单栏的爪印可重新打开工作台或退出。
+TraceAttention 是一个全局悬浮的小猫桌面插件。点击猫身，在猫的正下方展开逐步任务卡；再点一次收起。拖动小猫的把手时，展开的卡片会跟随移动。macOS 菜单栏的爪印可重新打开工作台或退出。
 
 ## Electron 桌面插件
 
-运行 `npm ci` 和 `npm start` 启动。Apple 芯片 Mac 可运行 `npm run build:electron:mac`，双击 `dist/mac-arm64/traceattention.app`。学习面板是可选入口，支持导入本机 Markdown/TXT，按章节或段落生成可修改的任务草稿。
+运行 `npm ci` 和 `npm start` 启动。Apple 芯片 Mac 可运行 `npm run build:electron:mac`，双击 `dist/mac-arm64/TraceAttention.app`。学习面板是可选入口，支持导入本机 Markdown/TXT，按章节或段落生成可修改的任务草稿。
 
 ## 在 Mac 上运行原生宿主
 
-执行 `npm run build:mac`，再打开 `dist/traceattention.app`。原生宿主使用 AppKit 和 WebKit，构建需要 Apple 命令行开发工具。宿主从 `plugins/traceattention/plugin.json` 加载小猫和工作台。
+执行 `npm run build:mac`，再打开 `dist/TraceAttention Native.app`。原生宿主使用 AppKit 和 WebKit，构建需要 Apple 命令行开发工具。宿主从 `plugins/traceattention/plugin.json` 加载小猫和工作台。
 
 ## 从任务到报告
 
@@ -19,7 +19,7 @@ traceattention 是一个全局悬浮的小猫桌面插件。点击猫身，在�
 
 ## Electron 宿主与原学习模式
 
-安装 Node 依赖后，`npm start` 打开同一插件。Windows 也可以使用 `traceattention.cmd`。运行 `npm run study` 可单独进入旧学习面板，`npm run classic` 打开经典助手。以下内容适用于旧学习模式。
+安装 Node 依赖后，`npm start` 打开同一插件。Windows 也可以使用 `TraceAttention.cmd`。运行 `npm run study` 可单独进入旧学习面板，`npm run classic` 打开经典助手。以下内容适用于旧学习模式。
 
 面向电脑学习的桌宠交互原型，帮助用户明确**目标、眼前行动和检验方式**。用户判断理解、管理任务和决定下一步，桌宠提供暂存、拆小与回顾支持。
 

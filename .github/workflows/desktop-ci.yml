@@ -46,13 +46,25 @@ jobs:
           arch_dir=mac
           if [[ "$(node -p 'process.arch')" == arm64 ]]; then arch_dir=mac-arm64; fi
           mkdir -p ci-artifacts
-          for entry in "native:dist" "electron:dist/$arch_dir"; do
-            name="${entry%%:*}"
-            bundle="${entry#*:}/traceattention.app"
-            test -x "$bundle/Contents/MacOS/traceattention"
-            codesign --verify --deep --strict "$bundle"
-            ditto -c -k --keepParent "$bundle" "ci-artifacts/traceattention-$name.zip"
-          done
+          verify_bundle() {
+            local directory="$1" name="$2" id="$3" bundle executable
+            # Expand actual directory entries to verify case on case-insensitive volumes.
+            for bundle in "$directory"/*.app; do
+              [[ "${bundle##*/}" == "$name.app" ]] || continue
+              local plist="$bundle/Contents/Info.plist"
+              [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" == "$name" ]] || return 1
+              [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == "$id" ]] || return 1
+              executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
+              test -x "$bundle/Contents/MacOS/$executable"
+              codesign --verify --deep --strict "$bundle"
+              ditto -c -k --keepParent "$bundle" "ci-artifacts/$name-macOS.zip"
+              return
+            done
+            echo "Missing exact bundle name: $directory/$name.app" >&2
+            return 1
+          }
+          verify_bundle dist 'TraceAttention Native' local.traceattention.desktop
+          verify_bundle "dist/$arch_dir" TraceAttention local.traceattention.electron
 
       - name: Build and verify the Windows x64 app
         if: runner.os == 'Windows'
@@ -61,18 +73,19 @@ jobs:
           npm run build:all -- --publish never
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $bundle = 'dist/win-unpacked'
-          $exe = Get-Item "$bundle/traceattention.exe" -ErrorAction Stop
+          $exe = Get-ChildItem -LiteralPath $bundle -File | Where-Object { $_.Name -ceq 'TraceAttention.exe' }
+          if (!$exe) { throw 'Missing exact executable name: TraceAttention.exe' }
           $stream = $exe.OpenRead()
           try {
             if ($stream.ReadByte() -ne 0x4D -or $stream.ReadByte() -ne 0x5A) { throw 'Invalid Windows executable' }
           } finally { $stream.Dispose() }
           if (!(Test-Path "$bundle/resources/app.asar" -PathType Leaf)) { throw 'Missing application archive' }
           New-Item -ItemType Directory -Path ci-artifacts -Force | Out-Null
-          Compress-Archive -Path $bundle -DestinationPath ci-artifacts/traceattention-win-x64.zip
+          Compress-Archive -Path $bundle -DestinationPath ci-artifacts/TraceAttention-win-x64.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: traceattention-${{ matrix.os }}
+          name: TraceAttention-${{ matrix.os }}
           path: ci-artifacts/*.zip
           if-no-files-found: error
           compression-level: 0

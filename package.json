@@ -1,6 +1,6 @@
 {
   "name": "traceattention",
-  "productName": "traceattention",
+  "productName": "TraceAttention",
   "version": "2.4.0",
   "description": "由桌面小猫陪伴的任务、注意力检查与回顾插件",
   "main": "backend/services/system/api/main.js",
@@ -19,7 +19,7 @@
     "test:ai": "node --test test/study-ai.test.cjs test/study-ai-engine.test.cjs test/study-ai-ipc.test.cjs",
     "test:cases": "node --test test/study-cases.test.cjs",
     "build:mac": "sh scripts/build-macos.sh",
-    "start:mac": "open dist/traceattention.app",
+    "start:mac": "open \"dist/TraceAttention Native.app\"",
     "test": "node --test",
     "build:electron:mac": "sh scripts/build-electron-macos.sh"
   },
@@ -51,7 +51,7 @@
   },
   "build": {
     "appId": "local.traceattention.desktop",
-    "productName": "traceattention",
+    "productName": "TraceAttention",
     "directories": {
       "output": "dist"
     },
@@ -87,7 +87,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "traceattention",
+      "shortcutName": "TraceAttention",
       "installerLanguages": [
         "zh_CN",
         "en_US"
@@ -95,7 +95,7 @@
       "language": "2052"
     },
     "portable": {
-      "artifactName": "traceattention-portable.exe"
+      "artifactName": "TraceAttention-portable.exe"
     },
     "mac": {
       "appId": "local.traceattention.electron",

@@ -15,7 +15,7 @@ function createStudyWindows({BrowserWindow,screen,Menu,rootDir,testMode=false,al
   function sendState(w){if(alive(w)&&lastState)w.webContents.send('study:state',lastState);}
   function ensurePet() {
     if(alive(pet))return pet;
-    pet=new BrowserWindow({width:105,height:115,transparent:true,frame:false,alwaysOnTop:true,resizable:false,skipTaskbar:true,show:false,title:'StudyPet 桌宠',webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+    pet=new BrowserWindow({width:105,height:115,transparent:true,frame:false,alwaysOnTop:true,resizable:false,skipTaskbar:true,show:false,title:'TraceAttention 桌宠',webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true}});
     // 桌宠始终置顶：被浏览器/视频窗口盖住就失去了提醒的意义
     if(typeof pet.setAlwaysOnTop==='function'&&!testMode)pet.setAlwaysOnTop(true,'floating');
     const work=screen.getPrimaryDisplay().workArea;
@@ -36,7 +36,7 @@ function createStudyWindows({BrowserWindow,screen,Menu,rootDir,testMode=false,al
       if(target)panel.webContents.send('study:navigate',target);return panel;
     }
     const work=screen.getPrimaryDisplay().workArea;
-    panel=new BrowserWindow({width:Math.min(1280,work.width-60),height:Math.min(840,work.height-45),minWidth:940,minHeight:600,show:false,backgroundColor:'#f4ead7',title:'StudyPet · 学习伙伴（低保真演示）',autoHideMenuBar:true,webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+    panel=new BrowserWindow({width:Math.min(1280,work.width-60),height:Math.min(840,work.height-45),minWidth:940,minHeight:600,show:false,backgroundColor:'#f4ead7',title:'TraceAttention · 学习伙伴（低保真演示）',autoHideMenuBar:true,webPreferences:{preload,nodeIntegration:false,contextIsolation:true,sandbox:true}});
     lockNavigation(panel);
     panel.loadFile(path.join(rootDir,'frontend/pages/study-panel/panel.html'));
     panel.webContents.on('did-finish-load',()=>{sendState(panel);if(alive(panel))panel.webContents.send('study:navigate',pendingTarget);});
@@ -77,7 +77,7 @@ function createStudyWindows({BrowserWindow,screen,Menu,rootDir,testMode=false,al
       {label:`专注提醒：${enabled?'已开启':'已关闭'}`,click:()=>{try{const r=onToggleFocus();if(r&&typeof r.catch==='function')r.catch(()=>{});}catch{}}},
       {label:'记录与邀请（设置）',click:()=>openPanel('preferences')},
       {type:'separator'},
-      {label:'退出 StudyPet',click:onQuit}
+      {label:'退出 TraceAttention',click:onQuit}
     ]).popup({window:pet});
   }
   // 拖动桌宠：主进程按固定节拍读取系统光标（绝对坐标），用它反推窗口位置。

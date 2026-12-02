@@ -41,12 +41,13 @@ test('工作台出现或权限拒绝都不制造外部切换，同一应用换�
   const browser={status:'ok',app:'Safari',title:'private material'};
   assert.equal(sample(browser),'external');
   assert.equal(sample({status:'ok',app:'traceattention',title:'工作台'}),'workbench');
+  assert.equal(sample({status:'ok',app:'TraceAttention Native',title:'工作台'}),'workbench');
   assert.equal(sample({status:'ok',app:'Electron',title:'traceattention · 注意力工作台'}),'workbench');
   assert.equal(sample({status:'ok',app:'另类宿主',title:'工作台'},true),'workbench');
   assert.equal(sample({status:'denied'}),'empty');
   assert.equal(sample(browser),'external');
   assert.equal(sample({...browser,title:'other private title'}),'switch');
-  assert.deepEqual(activity,{attempts:7,valid:6,switches:1,workbench:3});
+  assert.deepEqual(activity,{attempts:7,valid:7,switches:1,workbench:4});
 });
 
 test('恢复及报告保留累计观察和用户自述，不写入系统返回的应用名或标题',()=>{

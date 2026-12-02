@@ -49,6 +49,7 @@ if (!process.versions.electron) {
       if (result.error) throw Error(result.error);
       return result.value;
     };
+    assert.match(await panelJS('document.title'), /^TraceAttention\b/, 'Task card title must use the product name');
     await catClick();
     await wait(() => panel.isVisible(), 2000, 'Cat did not open task card');
     await panelJS(`(() => {

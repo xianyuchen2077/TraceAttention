@@ -5,21 +5,12 @@ const { promisify } = require('node:util');
 
 const run = promisify(execFile);
 
-// Both TCC checks run in the same helper, under the application's responsible host.
 // JXA accesses native frameworks directly, without sending Apple Events.
 const script = `
 ObjC.import('AppKit');
 ObjC.import('CoreGraphics');
-ObjC.bindFunction('CGPreflightScreenCaptureAccess', ['bool', []]);
 
-function run(args) {
-  if (!$.CGPreflightScreenCaptureAccess()) {
-    if (args[0] !== 'request') return JSON.stringify({ status: 'denied' });
-    ObjC.bindFunction('CGRequestScreenCaptureAccess', ['bool', []]);
-    $.CGRequestScreenCaptureAccess();
-    if (!$.CGPreflightScreenCaptureAccess()) return JSON.stringify({ status: 'denied' });
-  }
-  if (args[0] === 'request') return JSON.stringify({ status: 'ok' });
+function run() {
   const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
   if (!front || !front.processIdentifier) return JSON.stringify({ status: 'unavailable' });
   const app = ObjC.unwrap(front.localizedName);
@@ -35,31 +26,71 @@ function frontWindow(app, pid, listRef) {
     const window = windows.objectAtIndex(index);
     const value = key => ObjC.unwrap(window.objectForKey(key));
     if (value('kCGWindowOwnerPID') === pid && value('kCGWindowLayer') === 0) {
-      return JSON.stringify({ status: 'ok', app: app, title: value('kCGWindowName') || '' });
+      return JSON.stringify({app: app, pid: pid, windowId: value('kCGWindowNumber') || 0});
     }
   }
-  return JSON.stringify({ status: 'ok', app: app, title: '' });
+  return JSON.stringify({app: app, pid: pid, windowId: 0});
 }
 `;
 
 function createMacActivity(electron, { platform = process.platform, execute = run } = {}) {
-  async function read(action) {
-    if (platform !== 'darwin') return { status: 'unavailable' };
+  function permission() {
+    if (platform !== 'darwin') return 'unavailable';
     try {
-      const { stdout } = await execute('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script, action], {
-        timeout: action === 'request' ? 120000 : 4000, maxBuffer: 128 * 1024
-      });
-      const result = JSON.parse(stdout);
-      if (result.status === 'denied') return { status: 'denied' };
-      if (result.status !== 'ok') return { status: 'unavailable' };
-      if (action === 'request') return { status: 'ok' };
-      if (typeof result.app !== 'string' || !result.app) return { status: 'unavailable' };
-      return { status: 'ok', app: result.app, title: typeof result.title === 'string' ? result.title : '' };
+      return electron.systemPreferences.getMediaAccessStatus('screen');
+    } catch { return 'unavailable'; }
+  }
+  function outcome(state) {
+    if (state === 'granted') return {status:'ok'};
+    if (['denied', 'restricted', 'not-determined'].includes(state)) return {status:'denied'};
+    return {status:'unavailable'};
+  }
+  function sources() {
+    return electron.desktopCapturer.getSources({
+      types:['window'], thumbnailSize:{width:0, height:0}, fetchWindowIcons:false
+    });
+  }
+  async function requestPermission() {
+    const state = permission();
+    if (state !== 'denied' && state !== 'not-determined') return outcome(state);
+    // Screen access has no askForMediaAccess method. Only this explicitly requested
+    // enumeration may start the OS's screen-recording permission flow.
+    try { await sources(); } catch { /* Recheck TCC even if enumeration failed. */ }
+    return outcome(permission());
+  }
+  async function foreground() {
+    const {stdout} = await execute('/usr/bin/osascript', ['-l','JavaScript','-e',script], {
+      timeout:4000, maxBuffer:128 * 1024
+    });
+    const item = JSON.parse(stdout);
+    if (typeof item.app !== 'string' || !item.app.trim() ||
+        !Number.isSafeInteger(item.pid) || item.pid <= 0 ||
+        !Number.isSafeInteger(item.windowId) || item.windowId < 0) throw Error('No foreground application');
+    return item;
+  }
+  async function sample() {
+    const access = outcome(permission());
+    if (access.status !== 'ok') return access;
+    try {
+      const first = await foreground();
+      if (!first.windowId) return {status:'ok', app:first.app, title:''};
+      const available = await sources();
+      const latest = await foreground();
+      const currentAccess = outcome(permission());
+      if (currentAccess.status !== 'ok') return currentAccess;
+      let title = '';
+      if (first.pid === latest.pid && first.windowId === latest.windowId && first.app === latest.app) {
+        const prefix = 'window:' + latest.windowId + ':';
+        const source = available.find(entry => entry.id.startsWith(prefix));
+        if (typeof source?.name === 'string') title = source.name;
+      }
+      return {status:'ok', app:latest.app, title};
     } catch {
-      return { status: 'unavailable' };
+      const currentAccess = outcome(permission());
+      return currentAccess.status === 'denied' ? currentAccess : {status:'unavailable'};
     }
   }
-  return { sample: () => read('sample'), requestPermission: () => read('request') };
+  return {sample, requestPermission};
 }
 
 module.exports = { createMacActivity };

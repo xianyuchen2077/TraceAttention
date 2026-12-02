@@ -3,60 +3,69 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createMacActivity } = require('../backend/services/focus/api/mac-activity.cjs');
 
-test('sampling and explicit authorization use distinct actions and reflect current permission', async () => {
-  let allowed = false;
-  const activity = createMacActivity({}, { platform: 'darwin', execute: async (_, args) => {
-    const action = args.at(-1);
-    if (action === 'request') allowed = true;
-    return { stdout: JSON.stringify(allowed ? { status: 'ok', app: 'Preview', title: 'Notes' } : { status: 'denied' }) };
-  } });
-  assert.deepEqual(await activity.sample(), { status: 'denied' });
-  assert.deepEqual(await activity.requestPermission(), { status: 'ok' });
-  assert.deepEqual(await activity.sample(), { status: 'ok', app: 'Preview', title: 'Notes' });
-  allowed = false;
-  assert.deepEqual(await activity.sample(), { status: 'denied' });
-});
+function setup({permission='granted', platform='darwin', onSources, foreground} = {}) {
+  const calls = {sources:0, foreground:0};
+  const state = {permission};
+  const electron = {
+    systemPreferences:{getMediaAccessStatus(type) {assert.equal(type,'screen'); return state.permission;}},
+    desktopCapturer:{async getSources(options) {
+      calls.sources++;
+      assert.deepEqual(options,{types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false});
+      if (onSources) return onSources(state);
+      return [{id:'window:170:0',name:'Other'}, {id:'screen:17:0',name:'Screen'}, {id:'window:17:0',name:'Notes'}];
+    }}
+  };
+  const activity = createMacActivity(electron,{platform, execute:async (_, args) => {
+    calls.script = args[3];
+    const item = foreground ? foreground(calls.foreground++) : {app:'Preview',pid:42,windowId:17};
+    return {stdout:JSON.stringify(item)};
+  }});
+  return {activity,state,calls};
+}
 
-test('denied request, unsupported platform, helper failure and invalid output', async () => {
-  for (const [platform, execute, expected] of [
-    ['darwin', async () => ({ stdout: '{"status":"denied"}' }), 'denied'],
-    ['linux', () => assert.fail('unexpected helper invocation'), 'unavailable'],
-    ['darwin', async () => { throw Error(); }, 'unavailable'],
-    ['darwin', async () => ({ stdout: 'invalid' }), 'unavailable']
-  ]) {
-    const activity = createMacActivity({}, { platform, execute });
-    assert.deepEqual(await activity.requestPermission(), { status: expected });
-    assert.deepEqual(await activity.sample(), { status: expected });
+test('only explicit requests can prompt macOS for screen permission',async()=>{
+  const {activity,state,calls} = setup({permission:'not-determined',onSources(s){s.permission='granted';return [];}});
+  assert.deepEqual(await activity.sample(),{status:'denied'});
+  assert.equal(calls.sources,0);
+  assert.equal(calls.script,undefined);
+  assert.deepEqual(await activity.requestPermission(),{status:'ok'});
+  assert.equal(calls.sources,1);
+  state.permission='denied';
+  assert.deepEqual(await activity.sample(),{status:'denied'});
+  assert.equal(calls.sources,1);
+});
+test('macOS denied, restricted, unknown and unsupported results',async()=>{
+  for(const [permission,platform,expected] of [['denied','darwin','denied'],['restricted','darwin','denied'],['unknown','darwin','unavailable'],['granted','linux','unavailable']]) {
+    const {activity}=setup({permission,platform});
+    assert.deepEqual(await activity.requestPermission(),{status:expected});
+    assert.deepEqual(await activity.sample(),{status:expected});
   }
 });
+test('stable foreground window joins by exact window ID; races discard titles',async()=>{
+  assert.deepEqual(await setup().activity.sample(),{status:'ok',app:'Preview',title:'Notes'});
+  const {activity} = setup({foreground:i=>i ? {app:'Finder',pid:7,windowId:19} : {app:'Preview',pid:42,windowId:17}});
+  assert.deepEqual(await activity.sample(),{status:'ok',app:'Finder',title:''});
+  const revoked=setup({onSources(state){state.permission='denied';return [];}});
+  assert.deepEqual(await revoked.activity.sample(),{status:'denied'});
+  const missing=setup({onSources:()=>[]});
+  assert.deepEqual(await missing.activity.sample(),{status:'ok',app:'Preview',title:''});
+  const broken=setup({foreground:()=>({})});
+  assert.deepEqual(await broken.activity.sample(),{status:'unavailable'});
+});
 
-test('real JXA bridges Core Foundation lists and reads optional window names', {skip: process.platform !== 'darwin'}, async () => {
-  const execFile = require('node:util').promisify(require('node:child_process').execFile);
-  let helper;
-  const activity = createMacActivity({}, { execute: async (_, args) => {
-    helper = args[3];
-    return {stdout: '{"status":"unavailable"}'};
-  } });
+test('real JXA filters by layer and process, returning only foreground identity', {skip:process.platform !== 'darwin'},async()=>{
+  const {activity,calls}=setup();
   await activity.sample();
-  // Override only the JXA entry point. All window metadata is created in memory.
+  assert.doesNotMatch(calls.script,/CGRequestScreenCaptureAccess|CGPreflightScreenCaptureAccess|kCGWindowName/);
   const fixture = `
     function run() {
-      function observe(rows) {
-        return JSON.parse(frontWindow('Fixture', 41, ObjC.castObjectToRef($(rows))));
-      }
-      const window = {kCGWindowOwnerPID:41, kCGWindowLayer:0};
-      const nil = $.NSDictionary.dictionary.objectForKey('absent');
-      return JSON.stringify([
-        JSON.parse(frontWindow('Fixture', 41, ObjC.castObjectToRef(nil))),
-        observe([]), observe([window]),
-        observe([{kCGWindowOwnerPID:9, kCGWindowLayer:0, kCGWindowName:'Other'},
-                 Object.assign({}, window, {kCGWindowName:'Fixed title'})])
-      ]);
+      const rows=[{kCGWindowOwnerPID:42,kCGWindowLayer:2,kCGWindowNumber:1},
+        {kCGWindowOwnerPID:99,kCGWindowLayer:0,kCGWindowNumber:2},
+        {kCGWindowOwnerPID:42,kCGWindowLayer:0,kCGWindowNumber:17}];
+      return frontWindow('Preview',42,ObjC.castObjectToRef($(rows)));
     }
   `;
-  const {stdout} = await execFile('/usr/bin/osascript', ['-l','JavaScript','-e',helper + fixture]);
-  const withoutTitle = {status:'ok', app:'Fixture', title:''};
-  assert.deepEqual(JSON.parse(stdout), [
-    {status:'unavailable'}, withoutTitle, withoutTitle, {...withoutTitle, title:'Fixed title'}
-  ]);
+  const run=require('node:util').promisify(require('node:child_process').execFile);
+  const {stdout}=await run('/usr/bin/osascript',['-l','JavaScript','-e',calls.script+fixture]);
+  assert.deepEqual(JSON.parse(stdout),{app:'Preview',pid:42,windowId:17});
 });

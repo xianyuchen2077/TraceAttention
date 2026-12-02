@@ -1,5 +1,7 @@
 # TraceAttention 简短试玩指南
 
+> 以下为早期学习场景的原型资料。当前桌面版从黑猫任务卡启动，使用方法见[TraceAttention 使用说明](../README.md)。
+
 当前为 **2.4.0 两个材料案例模拟版**。不调用API、不需要密钥，所有模拟建议都有标记。详细步骤见 [两个材料案例](material-cases.md)。
 
 运行完整Windows包中的 `TraceAttention.exe`，并打开「学习面板」，或在源码目录使用 `TraceAttention-Learning.cmd` / `npm run study`。关闭面板保留桌宠；按住桌宠可拖动，双击重开，右键退出。

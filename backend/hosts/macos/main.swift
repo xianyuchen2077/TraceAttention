@@ -48,6 +48,11 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     let verify = CommandLine.arguments.contains("--verify-flow")
     var pet: CatWindow!
     var panel: NSWindow!
+    var records: NSWindow?
+    var recentTarget: (token:String, app:String, target:MacActivity.Target, expires:Date)?
+    var confirmedTarget: MacActivity.Target?
+    var observedTargets:[(token:String, target:MacActivity.Target, expires:Date)] = []
+    var lockedOrigin:(token:String, target:MacActivity.Target)?
     var panelView: WKWebView!
     var petView: WKWebView!
     var statusItem: NSStatusItem!
@@ -65,6 +70,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var deliveringTick = false
     var startedVerification = false
     var loadedViews = Set<ObjectIdentifier>()
+    lazy var sharedWebStore: WKWebsiteDataStore = verify ? .nonPersistent() : .default()
     var entries = [ObjectIdentifier: URL]()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -140,9 +146,9 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         guard url.path.hasPrefix(root.appendingPathComponent("frontend/pages").standardizedFileURL.path + "/"),
               FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
         let cfg = WKWebViewConfiguration()
-        cfg.websiteDataStore = verify ? .nonPersistent() : .default()
+        cfg.websiteDataStore = sharedWebStore
         if !follower { cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "desktop") }
-        let methods = follower ? [] : petOnly ? ["openPanel","startDrag","menu"] : ["sample","requestPermission","permissionStatus","revealCurrentApp","openRecordingSettings","hidePanel"] + (verify ? ["verifyHiddenReminder"] : [])
+        let methods = follower ? [] : petOnly ? ["openPanel","startDrag","menu"] : ["sample","requestPermission","permissionStatus","revealCurrentApp","openRecordingSettings","openRecords","clearTarget","hidePanel"] + (verify ? ["verifyHiddenReminder"] : [])
         let names = try JSONSerialization.data(withJSONObject: methods)
         let js = """
         (() => {
@@ -155,6 +161,9 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
           };
           if (\(petOnly ? "true" : "false")) api.onStatus = listen('traceattention:status');
           else {
+            for (const action of ['rememberTarget','lockSwitchOrigin','clearSwitchOrigin','restoreTarget']) {
+              api[action] = token => send({action,token:token || ''});
+            }
             api.onTick = listen('traceattention:tick');
             api.onOpenReminder = listen('traceattention:openReminder');
             api.setTickEnabled = enabled => send({action:'timer', enabled:enabled === true});
@@ -182,7 +191,26 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             replyHandler(nil, "未知页面"); return
         }
         if view === panelView, let data = message.body as? [String:Any] {
-            if data["action"] as? String == "timer", let enabled = data["enabled"] as? Bool {
+            if data["action"] as? String == "lockSwitchOrigin" {
+                guard let token = data["token"] as? String, let seen = observedTargets.first(where:{$0.token == token && $0.expires > Date()}) else {replyHandler(["status":"unavailable"],nil);return}
+                lockedOrigin = (token,seen.target)
+                replyHandler(["status":"ok"],nil)
+                return
+            } else if data["action"] as? String == "clearSwitchOrigin" {
+                if let token = data["token"] as? String, token == lockedOrigin?.token {lockedOrigin = nil}
+                replyHandler(["status":"ok"],nil)
+                return
+            } else if data["action"] as? String == "restoreTarget" {
+                let origin = (data["token"] as? String) == lockedOrigin?.token ? lockedOrigin?.target : nil
+                replyHandler((confirmedTarget ?? origin).map(MacActivity.restore) ?? ["status":"unavailable"],nil)
+                return
+            } else if data["action"] as? String == "rememberTarget" {
+                guard let token = data["token"] as? String, let recent = recentTarget,
+                      recent.token == token, recent.expires > Date() else { replyHandler(["status":"unavailable"],nil);return }
+                confirmedTarget = recent.target
+                replyHandler(["status":"ok","app":recent.app],nil)
+                return
+            } else if data["action"] as? String == "timer", let enabled = data["enabled"] as? Bool {
                 setTicks(enabled)
             } else if data["action"] as? String == "status", let state = data["state"] as? String,
                       ["idle","off","waiting","sampling","denied","unavailable","paused"].contains(state),
@@ -242,6 +270,9 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         } else if view === panelView && action == "hidePanel" {
             if panel.isVisible { pet.removeChildWindow(panel); panel.orderOut(nil) }
             replyHandler(true,nil)
+        } else if view === panelView && action == "openRecords" {
+            showRecords()
+            replyHandler(["status":"ok"],nil)
         } else if view === panelView && action == "permissionStatus" {
             replyHandler(MacActivity.permissionStatus(),nil)
         } else if view === panelView && action == "revealCurrentApp" {
@@ -251,7 +282,21 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let settings = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
             replyHandler(["status":NSWorkspace.shared.open(settings) ? "ok" : "unavailable"],nil)
         } else if view === panelView && action == "sample" {
-            replyHandler(MacActivity.sample(),nil)
+            var target: MacActivity.Target?
+            var sample = MacActivity.sample { target = $0 }
+            if let target = target, let app = sample["app"] {
+                let token = UUID().uuidString
+                sample["targetToken"] = token
+                recentTarget = (token,app,target,Date().addingTimeInterval(45))
+                observedTargets.removeAll { $0.expires <= Date() }
+                if observedTargets.count>=64 { observedTargets.removeFirst() }
+                observedTargets.append((token,target,Date().addingTimeInterval(300)))
+            }
+            if sample["status"] == "denied" { clearTaskTargets() }
+            replyHandler(sample,nil)
+        } else if view === panelView && action == "clearTarget" {
+            clearTaskTargets()
+            replyHandler(["status":"ok"],nil)
         } else if view === panelView && action == "requestPermission" {
             replyHandler(MacActivity.requestPermission(),nil)
         } else { replyHandler(nil,"未知操作") }
@@ -272,7 +317,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if webView === petView || webView === companionView { sendPetStatus() }
-        if webView === companionView { return }
+        if webView === companionView || webView === records?.contentView { return }
         loadedViews.insert(ObjectIdentifier(webView))
         guard verify, loadedViews.count == 2, !startedVerification else { return }
         startedVerification = true
@@ -411,6 +456,35 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let activity = activity { ProcessInfo.processInfo.endActivity(activity) }
             activity = nil
         }
+    }
+
+    func clearTaskTargets() {
+        recentTarget = nil
+        confirmedTarget = nil
+        lockedOrigin = nil
+        observedTargets.removeAll()
+    }
+
+    func showRecords() {
+        if records == nil {
+            let window = NSWindow(contentRect:NSRect(x:0,y:0,width:700,height:600),
+                                  styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
+            window.title = "任务记录 · TraceAttention"
+            window.isReleasedWhenClosed = false
+            let cfg = WKWebViewConfiguration()
+            cfg.websiteDataStore = sharedWebStore
+            let view = WKWebView(frame:.zero,configuration:cfg)
+            let url = root.appendingPathComponent("frontend/pages/attention/records.html").standardizedFileURL
+            entries[ObjectIdentifier(view)] = url
+            view.navigationDelegate = self
+            view.loadFileURL(url,allowingReadAccessTo:url.deletingLastPathComponent())
+            window.contentView = view
+            window.center()
+            records = window
+        }
+        records?.deminiaturize(nil)
+        records?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
     }
 
     func togglePanel() {

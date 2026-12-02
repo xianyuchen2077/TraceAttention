@@ -7,7 +7,7 @@ if (process.platform === 'darwin' && !electron.app.isPackaged) {
   });
 }
 const appData = electron.app.getPath('appData');
-if (!process.argv.includes('--study-demo') && !electron.app.commandLine.hasSwitch('user-data-dir') &&
+if (!electron.app.commandLine.hasSwitch('user-data-dir') &&
     electron.app.getPath('userData') === path.join(appData, 'TraceAttention')) {
   // Keep workspaces and reports in the profile used before the display-name change.
   const profile = path.join(appData, 'traceattention');
@@ -17,10 +17,7 @@ if (!process.argv.includes('--study-demo') && !electron.app.commandLine.hasSwitc
 if (process.argv.includes('--classic')) {
   require('../../classic/api/desktop.js');
 } else {
-  const startup = process.argv.includes('--study-demo')
-    ? require('./host.cjs').startStudyApp()
-    : require('./attention-host.cjs').startAttention(electron);
-  startup.catch(error => {
+  require('./attention-host.cjs').startAttention(electron).catch(error => {
     electron.dialog.showErrorBox('TraceAttention 启动失败', error.message);
     electron.app.exit(1);
   });

@@ -110,18 +110,17 @@
     check(action('save-report') && action('skip-report'), 'Missing report save or skip choice');
     fill('notes', '验收完成');
     click('save-report');
-    click('reports');
-    check([...document.querySelectorAll('details')].some(item =>
-      item.textContent.includes(goal) && item.textContent.includes('验收完成')), 'Saved report missing');
+    const reports = () => AttentionSession.read(localStorage).reports;
+    const report = reports().find(entry => entry.goal === goal);
+    check(report?.notes === '验收完成', 'Saved report missing');
     if (verifyHidden) {
-      const report = [...document.querySelectorAll('details')].find(item => item.textContent.includes(goal));
-      check(/定时 1 次，持续活动 0 次，已回应 1 次/.test(report?.textContent || ''), 'Timed reminder source or response count incorrect');
+      check(report.reminders?.timed === 1 && report.reminders?.activity === 0 && report.reminders?.answered === 1,
+        'Timed reminder source or response count incorrect');
       Object.assign(result.hiddenReminder, {source:'timed', timed:1, activity:0, answered:1, passed:true});
       result.steps.push('hidden-timed-reminder');
     }
     result.steps.push('report-saved');
 
-    click('home');
     click('plan');
     query('[data-mode="deliver"]').click();
     fill('goal', '核对跳过保存');
@@ -132,10 +131,7 @@
     click('work-menu');
     click('end');
     click('skip-report');
-    click('reports');
-    check(![...document.querySelectorAll('details')].some(item =>
-      item.textContent.includes('核对跳过保存')), 'Skipped report was retained');
-    click('home');
+    check(!reports().some(entry => entry.goal === '核对跳过保存'), 'Skipped report was retained');
     check(query('#raw') && action('plan'), 'Companion home missing');
     result.steps.push('report-skipped');
     result.ok = true;

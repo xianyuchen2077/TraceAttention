@@ -78,3 +78,25 @@ test('real JXA filters by layer and process, returning only foreground identity'
   const {stdout}=await run('/usr/bin/osascript',['-l','JavaScript','-e',calls.script+fixture]);
   assert.deepEqual(JSON.parse(stdout),{app:'Preview',pid:42,windowId:17});
 });
+
+test('return to a sampled Mac app requires its original identity and current permission', async () => {
+  let allowed = true, restoreCalls = 0;
+  const activity = createMacActivity({
+    systemPreferences:{getMediaAccessStatus:() => allowed ? 'granted' : 'denied'},
+    desktopCapturer:{getSources:async () => [{id:'window:7:0',name:'Example'}]}
+  }, {platform:'darwin', execute:async (_, args) => {
+    if (args.length === 4) return {stdout:JSON.stringify({app:'Reader',pid:2,windowId:7,started:1284.5})};
+    restoreCalls++;
+    assert.deepEqual(args.slice(4), ['2','7','1284.5',String(process.pid)]);
+    return {stdout:'ok'};
+  }});
+  const sample = await activity.sample(), target = activity.targetFor(sample);
+  assert(target);
+  assert.equal(activity.targetFor({...sample}),null);
+  assert.deepEqual(await activity.restoreTarget({...target}),{status:'unavailable'});
+  allowed=false;
+  assert.deepEqual(await activity.restoreTarget(target),{status:'denied'});
+  allowed=true;
+  assert.deepEqual(await activity.restoreTarget(target),{status:'ok'});
+  assert.equal(restoreCalls,1);
+});

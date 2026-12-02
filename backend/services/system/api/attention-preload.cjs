@@ -14,7 +14,11 @@ contextBridge.exposeInMainWorld('traceattention', {
   ...(process.platform === 'darwin' ? {openRecordingSettings:invoke('openRecordingSettings'),
     permissionStatus:invoke('permissionStatus'), revealCurrentApp:invoke('revealCurrentApp')} : {}),
   sample: invoke('sample'), requestPermission: invoke('requestPermission'),
-  openPanel: invoke('openPanel'), hidePanel: invoke('hidePanel'), closePanel: invoke('hidePanel'), openStudy: invoke('openStudy'),
+  openPanel: invoke('openPanel'), hidePanel: invoke('hidePanel'), closePanel: invoke('hidePanel'), openRecords: invoke('openRecords'),
+  rememberTarget:token=>ipcRenderer.invoke('traceattention:rememberTarget',token),
+  lockSwitchOrigin:token=>ipcRenderer.invoke('traceattention:lockSwitchOrigin',token),
+  clearSwitchOrigin:token=>ipcRenderer.invoke('traceattention:clearSwitchOrigin',token),
+  restoreTarget:token=>ipcRenderer.invoke('traceattention:restoreTarget',token), clearTarget:invoke('clearTarget'),
   startDrag() {
     ipcRenderer.send('traceattention:dragStart');
     const move = () => ipcRenderer.send('traceattention:dragMove');

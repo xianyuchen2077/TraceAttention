@@ -39,7 +39,7 @@ test('real non-interactive Windows PowerShell parses the production script and r
     // serialization path. Shared or headless runners never inspect another application's title.
     const lookup = '[TraceAttentionForegroundWindow]::GetForegroundWindow()';
     assert.ok(original.includes(lookup));
-    const script = original.replace(lookup,'[IntPtr]::Zero');
+    const script = original.replaceAll(lookup,'[IntPtr]::Zero');
     let output;
     try { output = await run(exe,[...args.slice(0,-1),Buffer.from(script,'utf16le').toString('base64')],options); }
     catch (error) { failure = error; throw error; }
@@ -50,4 +50,21 @@ test('real non-interactive Windows PowerShell parses the production script and r
   assert.deepEqual(await activity.sample(),{status:'unavailable'});
   if (failure) throw failure;
   assert.equal(outputVerified,true,'Expected one parseable record from Windows PowerShell');
+});
+
+test('Windows restore uses only a sampled handle, owner and creation time, respecting OS refusal',async()=>{
+  let called = 0;
+  const activity = createWindowsActivity({execute:async (_, args)=>{
+    const cmd = Buffer.from(args.at(-1),'base64').toString('utf16le');
+    if (cmd.endsWith('-Once')) return {stdout:JSON.stringify({process:'Reader',pid:9,handle:'10',started:'634400000000000000'})};
+    assert.match(cmd,/-ReturnWindow 10 -ReturnProcess 9 -ReturnStarted '634400000000000000' -HostProcess \d+$/);
+    called++;
+    return {stdout:'unavailable'};
+  }});
+  const sample=await activity.sample(), target=activity.targetFor(sample);
+  assert(target);
+  assert.equal(activity.targetFor({...sample}),null);
+  assert.deepEqual(await activity.restoreTarget({...target}),{status:'unavailable'});
+  assert.deepEqual(await activity.restoreTarget(target),{status:'unavailable'});
+  assert.equal(called,1);
 });

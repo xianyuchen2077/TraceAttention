@@ -89,3 +89,10 @@ summary { color: var(--green); cursor: pointer; }
 .detector[data-state="sampling"]::before { background: #368552; }
 .detector[data-state="waiting"]::before, .detector[data-state="denied"]::before { background: #a47428; }
 #pending-check { width: 100%; background: #fff0cf; border-color: #bc9651; font-weight: 650; margin-bottom: 5px; }
+
+.setup-preview strong, .setup-preview span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}

@@ -208,3 +208,80 @@ test('从系统设置返回只读复查；取消等待使迟到的授权失效�
  bridge.requestPermission=async()=>{throw Error('bridge unavailable');};
  await click('sampling');assert.equal(run('detectionState()'),'unavailable');assert.match(pane.innerHTML,/重新检测/);
 });
+
+test('自动续接仅保存任务结构；旧报告可复用步骤，复用轮次重置权限和进度',()=>{
+  const original=model.start({...model.starters[1],items:[{group:'待整理',raw:'未确认的原始担忧'}]},100);
+  const advanced=model.completeStep(original,original.queue[0]);
+  advanced.recall='未选择保存的回忆';advanced.corrections.push('private window');
+  advanced.activity.valid=12;advanced.settings={minutes:15,sustained:true};
+  const snapshot=model.activeTask(advanced);
+  assert.doesNotMatch(JSON.stringify(snapshot),/未确认|未选择|private|minutes|activity/);
+  const resumed=model.recover(snapshot);
+  assert.equal(resumed.started,100);assert.deepEqual(resumed.completed,advanced.completed);
+  assert.equal(resumed.step,advanced.step);assert.deepEqual(resumed.queue,advanced.queue);
+  const previous=model.report(advanced,'',200);
+  const template=model.recentTasks({reports:[previous]})[0];
+  const fresh=model.start({...template,items:[]},300);
+  assert.equal(fresh.started,300);assert.equal(fresh.step,original.step);
+  assert.deepEqual(fresh.queue,original.queue);assert.deepEqual(fresh.completed,[]);
+  assert.deepEqual(fresh.settings,{minutes:0,sustained:false});assert.equal(fresh.activity.valid,0);
+});
+
+test('真正的活动提醒回应后仍在原任务、原轮次和原步骤，窗口恢复失败也能继续',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs'),handlers={},disk=new Map();
+  const view={innerHTML:'',insertAdjacentHTML(_p,html){this.innerHTML+=html;}};
+  const dom={querySelector:()=>view,getElementById:()=>null,addEventListener:(kind,fn)=>handlers[kind]=fn};
+  let restores=0,hides=0;
+  const storage={getItem:k=>disk.get(k),setItem:(k,v)=>disk.set(k,v)};
+  const sandbox=vm.createContext({window:{traceattention:{hidePanel:()=>{hides++;},restoreTarget:async()=>{restores++;return {status:'unavailable'};}}},
+    document:dom,localStorage:storage,AttentionSession:model,structuredClone,Date,setInterval(){}});
+  const run=src=>vm.runInContext(src,sandbox);
+  run(fs.readFileSync(require.resolve('../frontend/pages/attention/attention.js'),'utf8'));
+  run("session=M.start({...M.starters[0],items:[]},123);goto('work');issueReminder('activity');goto('check');targetApp='Editor';");
+  assert.match(view.innerHTML,/写一份初稿/);assert.match(view.innerHTML,/列出想表达的三个要点/);
+  await handlers.click({target:{closest:()=>({dataset:{action:'refocus'}})}});
+  assert.equal(restores,1);assert.equal(hides,0);assert.equal(run('screen'),'work');assert.equal(run('workPage'),'current');
+  assert.equal(run('session.started'),123);assert.equal(run('session.reminders.answered'),1);
+  const saved=model.read(storage);assert.equal(saved.active.step,model.starters[0].step);
+  assert.deepEqual(saved.active.queue,model.starters[0].queue);
+});
+
+test('持续切换满一分钟才锁定切换前窗口；等待期间其他窗口不会替换，明确点击后才切回',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs'),handlers={},disk=new Map();
+  const view={innerHTML:'',insertAdjacentHTML(_p,html){this.innerHTML+=html;}};
+  const dom={querySelector:()=>view,getElementById:()=>null,hasFocus:()=>false,
+    addEventListener:(kind,fn)=>handlers[kind]=fn};
+  let now=10000,app='Editor',token='before-switch';
+  const calls=[];
+  const traceattention={hidePanel:()=>calls.push(['hide']),sample:async()=>({status:'ok',app,title:app+' private',targetToken:token}),
+    lockSwitchOrigin:async id=>{calls.push(['lock',id]);return {status:'ok'};},
+    restoreTarget:async id=>{calls.push(['restore',id]);return {status:'ok'};},
+    clearSwitchOrigin:async id=>calls.push(['release',id])};
+  const storage={getItem:k=>disk.get(k),setItem:(k,v)=>disk.set(k,v)};
+  const sandbox=vm.createContext({window:{traceattention},document:dom,localStorage:storage,
+    AttentionSession:model,structuredClone,Date:class extends Date{static now(){return now;}},setInterval(){}});
+  const run=src=>vm.runInContext(src,sandbox);
+  run(fs.readFileSync(require.resolve('../frontend/pages/attention/attention.js'),'utf8'));
+  run("session=M.start({...M.starters[0],items:[]},123);session.settings.sustained=true;goto('work');startReads()");
+  await run('poll()');
+  app='Browser';token='after-switch';
+  for(let i=0;i<6;i++){now+=10000;await run('poll()');}
+  assert.deepEqual(calls,[]);
+  now+=10000;await run('poll()');
+  assert.deepEqual(calls,[['lock','before-switch']]);
+  now+=31*60000;app='Mail';token='unrelated';await run('poll()');
+  run("goto('check')");
+  assert.match(view.innerHTML,/切回刚才的 Editor/);
+  await handlers.click({target:{closest:()=>({dataset:{action:'refocus'}})}});
+  assert.deepEqual(calls,[['lock','before-switch'],['restore','before-switch'],['hide'],['release','before-switch']]);
+  assert.equal(run('reminderOrigin'),null);
+  assert.equal(run('screen'),'work');
+  assert.doesNotMatch([...disk.values()].join(''),/Editor|Browser|private|before-switch/);
+  let finishRestore;
+  traceattention.restoreTarget=()=>new Promise(resolve=>{finishRestore=resolve;});
+  run("targetApp='Editor';goto('check')");
+  const returning=handlers.click({target:{closest:()=>({dataset:{action:'refocus'}})}});
+  run("goto('pause');goto('work')");
+  finishRestore({status:'ok'});await returning;
+  assert.equal(calls.filter(([kind])=>kind==='hide').length,1);
+});

@@ -126,25 +126,50 @@ if (!process.versions.electron) {
     await wait(() => panel.isVisible() && panelJS("!!document.querySelector('[data-action=continuing]')"), 3000, 'Reminder did not open check');
     await panelJS("document.querySelector('[data-action=continuing]').click()");
     await expectAnswered('timed');
-    const report = await panelJS(`(() => {
-      const click = action => document.querySelector('[data-action="'+action+'"]').click();
-      click('work-menu'); click('end'); click('save-report'); click('reports');
-      return [...document.querySelectorAll('details')].some(d=>d.textContent.includes('Electron 实机验收') && /定时 1 次，持续活动 0 次，已回应 1 次/.test(d.textContent));
-    })()`);
-    assert.equal(report, true, 'Saved report did not confirm timed reminder and response');
-
-    // Replace only the two OS-facing handlers in this isolated Electron process.
-    // All session logic, IPC status delivery, pet rendering and user actions remain live.
-    let reads = 0;
-    ipcMain.removeHandler('traceattention:sample');
-    ipcMain.removeHandler('traceattention:requestPermission');
-    ipcMain.handle('traceattention:requestPermission', () => ({status:'ok'}));
-    ipcMain.handle('traceattention:sample', () => ({
-      status:'ok', app:++reads <= 3 ? 'Fixture Reader' : 'Fixture Editor', title:'Synthetic document'
-    }));
     await panelJS(`(() => {
       const click = action => document.querySelector('[data-action="'+action+'"]').click();
-      click('home'); click('plan'); document.querySelector('[data-mode="deliver"]').click();
+      click('work-menu'); click('end'); click('save-report'); click('reports');
+    })()`);
+    const records = await wait(() => windowFor('/attention/records.html'), 6000, 'Task records window did not open');
+    const readRecord = (goal, stats) => records.webContents.executeJavaScript(
+      'Array.from(document.querySelectorAll("details[data-record]")).some(item => ' +
+      'item.textContent.includes(' + JSON.stringify(goal) + ') && item.textContent.includes(' + JSON.stringify(stats) + '))'
+    );
+    await wait(() => readRecord('Electron 实机验收','已回应 1 次'), 4000, 'Timed reminder missing from task records');
+    assert.equal(BrowserWindow.getAllWindows().length,4,'Opening records launched an extra pet or panel');
+    await panelJS("document.querySelector('[data-action=reports]').click()");
+    assert.equal(BrowserWindow.getAllWindows().length,4,'Opening records twice created a second copy');
+    records.hide();
+
+    // The timed test above uses a real minute in a hidden window. For synthetic
+    // activity, advance the renderer clock one production sampling interval at a time.
+    let reads = 0, fixtureOrigin = null, returnedTo = null;
+    for (const name of ['sample','requestPermission','lockSwitchOrigin','restoreTarget']) {
+      ipcMain.removeHandler('traceattention:' + name);
+    }
+    ipcMain.handle('traceattention:requestPermission', () => ({status:'ok'}));
+    ipcMain.handle('traceattention:sample', () => {
+      const reader = ++reads <= 3;
+      return {status:'ok', app:reader ? 'Fixture Reader' : 'Fixture Editor',
+        title:'Synthetic document', targetToken:reader ? 'reader' : 'editor'};
+    });
+    ipcMain.handle('traceattention:lockSwitchOrigin', (_event, token) => {
+      fixtureOrigin = token;
+      return {status:token === 'reader' ? 'ok' : 'unavailable'};
+    });
+    ipcMain.handle('traceattention:restoreTarget', (_event, token) => {
+      returnedTo = token;
+      return {status:token === fixtureOrigin ? 'ok' : 'unavailable'};
+    });
+    await panelJS(`(() => {
+      const nativeNow = Date.now.bind(Date);
+      let offset = 0;
+      window.advanceSampleClock = () => { offset += 10000; };
+      Date.now = () => nativeNow() + offset;
+    })()`);
+    await panelJS(`(() => {
+      const click = action => document.querySelector('[data-action="'+action+'"]').click();
+      click('plan'); document.querySelector('[data-mode="deliver"]').click();
       document.querySelector('#goal').value='合成活动验收'; click('choose-step');
       document.querySelector('#step').value='检查活动提醒'; click('setup');
       document.querySelector('#sustained').checked=true;
@@ -152,21 +177,43 @@ if (!process.versions.electron) {
       click('start');
     })()`);
     await panelJS('window.traceattention.hidePanel()');
-    await wait(async () => !panel.isVisible() && (await readPose()).pose === 'activity',
-      116000, 'No activity cue after sustained synthetic foreground samples');
+    await wait(() => reads > 0,4000,'Synthetic sampling did not start');
+    for (let i = 0; i < 12 && (await readPose()).pose !== 'activity'; i++) {
+      const before = reads;
+      await panelJS('window.advanceSampleClock()');
+      await wait(() => reads > before,5000,'Hidden task did not receive a sampler tick');
+    }
+    assert.equal(panel.isVisible(),false,'Activity reminder opened a hidden card by itself');
     await expectPose('activity');
     await catClick();
     await wait(() => panel.isVisible() && panelJS("!!document.querySelector('[data-action=refocus]')"),
       3000, 'Activity cue did not open the activity check');
+    await wait(() => fixtureOrigin === 'reader', 3000, 'The pre-switch application was not retained');
+    assert.match(await panelJS("document.querySelector('[data-action=refocus]').textContent"), /Fixture Reader/);
     await panelJS("document.querySelector('[data-action=refocus]').click()");
+    await wait(() => returnedTo === 'reader',3000,'Refocus did not request the original work application');
     await expectAnswered('activity');
-    const activityReport = await panelJS(`(() => {
+    assert.equal(await panelJS("document.querySelector('.focus h2').textContent"), '检查活动提醒',
+      'Returning from a distraction did not restore the original step');
+    await panelJS(`(() => {
       const click = action => document.querySelector('[data-action="'+action+'"]').click();
       click('work-menu'); click('end'); click('save-report'); click('reports');
-      return [...document.querySelectorAll('details')].some(d=>d.textContent.includes('合成活动验收') &&
-        /定时 0 次，持续活动 1 次，已回应 1 次/.test(d.textContent));
     })()`);
-    assert.equal(activityReport, true);
+    await wait(() => readRecord('合成活动验收','持续活动 1 次'), 4000, 'Activity report missing in the existing records window');
+    records.hide();
+    await panelJS(`(() => {
+      const select = document.getElementById('quick-task');
+      const recent = Array.from(select.options).find(item => item.textContent === '合成活动验收');
+      if (!recent) throw Error('Finished task was not available for reuse');
+      select.value=recent.value; select.dispatchEvent(new Event('change', {bubbles:true}));
+      if (document.getElementById('enable-sampling').checked) throw Error('Reuse inherited screen consent');
+      document.querySelector('[data-action=start]').click();
+    })()`);
+    const loaded = new Promise(resolve => panel.webContents.once('did-finish-load',resolve));
+    panel.reload(); await loaded;
+    await wait(() => panelJS("!!document.querySelector('[data-action=resume-active]')"),4000,'Reload lost active task');
+    await panelJS("document.querySelector('[data-action=resume-active]').click()");
+    assert.equal(await panelJS("document.querySelector('.focus h2').textContent"),'检查活动提醒','Reload lost the current step');
     console.log(JSON.stringify({ok:true, chrome:process.versions.chrome, electron:process.versions.electron,
       hiddenSeconds, bottomDocked, companionSynced:true, nativeIgnoreMouse:true, sampling:'synthetic only', timed:1, activity:1, answered:2, syntheticReads:reads}));
   }

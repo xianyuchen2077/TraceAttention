@@ -38,9 +38,48 @@ const AttentionSession = (() => {
     return {...session, previous: previous.trim(), step: next.trim(), saved: now};
   }
 
+  // Only confirmed task structure belongs in crash recovery. Raw inbox entries,
+  // permission choices, window observations and unfinished notes are excluded.
+  function activeTask(session) {
+    const {started,mode,goal,success,previous,step,completed,skipped,queue,branches}=session;
+    return {started,mode,goal,success,previous,step,completed:[...completed],skipped:[...skipped],
+      queue:[...queue],branches:[...branches]};
+  }
+
+  function recover(task, anchor) {
+    const base=anchor?.started===task.started ? restore(anchor) :
+      start({...task,items:[]},task.started);
+    return {...base,...structuredClone(task)};
+  }
+
+  function taskTemplate({mode,goal,step,queue=[],success=''}) {
+    return {mode,goal,step,queue:[...queue],success};
+  }
+
+  const starters=[
+    taskTemplate({mode:'deliver',goal:'写一份初稿',step:'列出想表达的三个要点',queue:['写出第一段','通读并修改']}),
+    taskTemplate({mode:'recall',goal:'读一段材料',step:'选一小节读完',queue:['合上材料，用自己的话解释','回看不确定的地方']}),
+    taskTemplate({mode:'explore',goal:'处理手头待办',step:'选出最先要处理的一件事',queue:['执行第一个动作','核对结果']})
+  ];
+
+  function recentTasks(data) {
+    const choices=[...(data.recent || [])];
+    for(const r of data.reports || []) {
+      const mode=Object.keys(modes).find(key=>modes[key].name===r.mode);
+      const step=r.completed?.[0] || r.step;
+      if(!mode || !r.goal || !step || choices.some(x=>x.goal===r.goal && x.mode===mode))continue;
+      const steps=[...(r.completed || [])];
+      if(r.step && steps.at(-1)!==r.step)steps.push(r.step);
+      choices.push(taskTemplate({mode,goal:r.goal,step,queue:[...steps.slice(1),...(r.queue || [])],success:r.success}));
+      if(choices.length>=5)break;
+    }
+    return choices.slice(0,5);
+  }
+
   function read(storage) {
     const value = JSON.parse(storage.getItem(key) || '{}');
-    return {anchor: value?.anchor && Object.hasOwn(modes, value.anchor.mode) ? value.anchor : null,
+    return {active:value?.active && Object.hasOwn(modes,value.active.mode) && value.active.step ? value.active:null,
+      recent:Array.isArray(value?.recent)?value.recent:[],anchor: value?.anchor && Object.hasOwn(modes, value.anchor.mode) ? value.anchor : null,
       reports: Array.isArray(value?.reports) ? value.reports : []};
   }
 
@@ -109,6 +148,6 @@ const AttentionSession = (() => {
   function sampleAllowed(session, screen, enabled) {
     return Boolean(session && screen === 'work' && enabled);
   }
-  return {modes, groups, entries, suggest, start, anchor, read, write, sampleAllowed, restore, observe, report, sustainedCandidate, completeStep, recordReminder, answerReminder};
+  return {modes, groups, starters,activeTask,recover,taskTemplate,recentTasks,entries, suggest, start, anchor, read, write, sampleAllowed, restore, observe, report, sustainedCandidate, completeStep, recordReminder, answerReminder};
 })();
 if (typeof module !== 'undefined') module.exports = AttentionSession;

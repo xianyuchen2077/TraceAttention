@@ -10,13 +10,26 @@ const script = `
 ObjC.import('AppKit');
 ObjC.import('CoreGraphics');
 
-function run() {
+function run(args) {
+  if (args.length) {
+    const [pid, windowId, started, hostPid] = args.map(Number);
+    const currentPid = $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+    if (currentPid !== hostPid && currentPid !== pid) return 'unavailable';
+    const target = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+    if (!target || target.isNil() || target.terminated || Number(target.launchDate.timeIntervalSince1970) !== started)
+      return 'unavailable';
+    const current = JSON.parse(frontWindow('', pid, $.CGWindowListCopyWindowInfo(17, 0)));
+    if (current.windowId !== windowId) return 'unavailable';
+    return target.activateWithOptions(2) ? 'ok' : 'unavailable';
+  }
   const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
   if (!front || !front.processIdentifier) return JSON.stringify({ status: 'unavailable' });
   const app = ObjC.unwrap(front.localizedName);
   if (!app) return JSON.stringify({ status: 'unavailable' });
   // CoreGraphics returns a CFArrayRef. JXA exposes NSArray methods after bridging it.
-  return frontWindow(app, front.processIdentifier, $.CGWindowListCopyWindowInfo(17, 0));
+  const item = JSON.parse(frontWindow(app, front.processIdentifier, $.CGWindowListCopyWindowInfo(17, 0)));
+  item.started = Number(front.launchDate.timeIntervalSince1970) || 0;
+  return JSON.stringify(item);
 }
 
 function frontWindow(app, pid, listRef) {
@@ -34,6 +47,8 @@ function frontWindow(app, pid, listRef) {
 `;
 
 function createMacActivity(electron, { platform = process.platform, execute = run } = {}) {
+  const targets = new WeakMap();
+  const issued = new WeakSet();
   function permission() {
     if (platform !== 'darwin') return 'unavailable';
     try {
@@ -84,7 +99,14 @@ function createMacActivity(electron, { platform = process.platform, execute = ru
         const source = available.find(entry => entry.id.startsWith(prefix));
         if (typeof source?.name === 'string') title = source.name;
       }
-      return {status:'ok', app:latest.app, title};
+      const sample = {status:'ok', app:latest.app, title};
+      if (first.pid === latest.pid && first.windowId === latest.windowId && first.started === latest.started &&
+          latest.pid !== process.pid && latest.windowId > 0 && Number.isFinite(latest.started) && latest.started > 0) {
+        const identity = Object.freeze({pid:latest.pid, windowId:latest.windowId, started:latest.started});
+        targets.set(sample, identity);
+        issued.add(identity);
+      }
+      return sample;
     } catch {
       const currentAccess = outcome(permission());
       return currentAccess.status === 'denied' ? currentAccess : {status:'unavailable'};
@@ -94,7 +116,17 @@ function createMacActivity(electron, { platform = process.platform, execute = ru
     const state = permission();
     return state === 'not-determined' ? {status:'pending'} : outcome(state);
   }
-  return {sample, requestPermission, permissionStatus};
+  async function restoreTarget(identity) {
+    if (!issued.has(identity)) return {status:'unavailable'};
+    const access = outcome(permission());
+    if (access.status !== 'ok') return access;
+    try {
+      const {stdout} = await execute('/usr/bin/osascript',
+        ['-l','JavaScript','-e',script, ...[identity.pid, identity.windowId, identity.started, process.pid].map(String)], {timeout:4000});
+      return {status:stdout.trim() === 'ok' ? 'ok' : 'unavailable'};
+    } catch { return {status:'unavailable'}; }
+  }
+  return {sample, requestPermission, permissionStatus, targetFor:sample => targets.get(sample) || null, restoreTarget};
 }
 
 module.exports = { createMacActivity };

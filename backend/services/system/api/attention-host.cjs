@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { spawn } = require('node:child_process');
+const {randomUUID} = require('node:crypto');
 const { createMacActivity } = require('../../focus/api/mac-activity.cjs');
 
 // Electron reports display and work-area rectangles in device-independent pixels.
@@ -20,7 +20,7 @@ function dockPosition(display, platform = process.platform) {
   return {x, y:area.y + area.height - 168 - (inset === 0 ? 2 : 0)};
 }
 
-async function startAttention(electron) {
+async function startAttention(electron, {activity = process.platform === 'win32' ? require('../../focus/api/windows-activity.cjs') : createMacActivity(electron)} = {}) {
   const { app, BrowserWindow, screen, ipcMain } = electron;
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   await app.whenReady();
@@ -33,7 +33,6 @@ async function startAttention(electron) {
     if (!file.startsWith(path.join(root, 'frontend/pages') + path.sep) || path.extname(file) !== '.html') throw Error('插件入口无效');
     files[role] = file;
   }
-  const activity = process.platform === 'win32' ? require('../../focus/api/windows-activity.cjs') : createMacActivity(electron);
   const windows = {};
   let drag, quitting = false, tickTimer;
   let petStatus = {state: 'idle', reminder: false, reminderReason: null};
@@ -45,7 +44,7 @@ async function startAttention(electron) {
   }
   function create(role, options) {
     const win = new BrowserWindow({ ...options, show: false, autoHideMenuBar: true, webPreferences: {
-      preload: path.join(__dirname, 'attention-preload.cjs'), sandbox: true, contextIsolation: true,
+      ...(role === 'records' ? {} : {preload:path.join(__dirname, 'attention-preload.cjs')}), sandbox: true, contextIsolation: true,
       nodeIntegration: false, backgroundThrottling: role !== 'panel'
     } });
     windows[role] = win;
@@ -133,8 +132,21 @@ async function startAttention(electron) {
     { label: '鼠标旁的小猫', type:'checkbox', checked:!!followTimer, click:item => showCompanion(item.checked) },
     { label: '退出', click: () => app.quit() }
   ]).popup({ window: pet }));
+  function wantsRecords(args = []) { return args.includes('--records') || args.includes('--study-demo'); }
+  async function openRecords() {
+    let win = windows.records;
+    if (!win) {
+      win = create('records', {title:'任务记录 · TraceAttention',width:700,height:600});
+      try { await win.loadFile(path.join(root,'frontend/pages/attention/records.html')); }
+      catch { win.close(); return {status:'unavailable'}; }
+    }
+    if (win.isMinimized?.()) win.restore();
+    win.show();
+    win.focus();
+    return {status:'ok'};
+  }
   app.on('activate', openPanel);
-  app.on('second-instance', openPanel);
+  app.on('second-instance', (_,args) => { if (wantsRecords(args)) void openRecords(); else openPanel(); });
   ipcMain.handle('traceattention:permissionStatus', event => {
     if (!owned(event, 'panel')) return {status:'denied'};
     return process.platform === 'darwin' ? activity.permissionStatus() : {status:'unavailable'};
@@ -159,7 +171,58 @@ async function startAttention(electron) {
       return {status:'ok'};
     } catch { return {status:'unavailable'}; }
   });
-  for (const method of ['sample', 'requestPermission']) {
+  const observedTargets = new Map();
+  let recentTarget, confirmedTarget, lockedOrigin, generation = 0;
+  function clearTargets() {
+    generation++; recentTarget=null; confirmedTarget=null; lockedOrigin=null; observedTargets.clear();
+  }
+  ipcMain.handle('traceattention:sample', async event => {
+    if (!owned(event,'panel')) return {status:'denied'};
+    const version=generation;
+    const result=await activity.sample();
+    if (version !== generation) return result;
+    if (result.status === 'denied') clearTargets();
+    if (result.status !== 'ok') return result;
+    const identity=activity.targetFor?.(result);
+    if (!identity) return result;
+    recentTarget={identity,token:randomUUID(),app:result.app,expires:Date.now()+45000};
+    const now=Date.now();
+    for (const [token,entry] of observedTargets) {
+      if (entry.expires<=now) observedTargets.delete(token);
+    }
+    if (observedTargets.size>=64) observedTargets.delete(observedTargets.keys().next().value);
+    observedTargets.set(recentTarget.token,{identity,expires:now+300000});
+    return {...result,targetToken:recentTarget.token};
+  });
+  ipcMain.handle('traceattention:rememberTarget',(event,token)=>{
+    if (!owned(event,'panel')) return {status:'denied'};
+    if (!recentTarget || recentTarget.token!==token || Date.now()>recentTarget.expires) return {status:'unavailable'};
+    confirmedTarget=recentTarget.identity;
+    return {status:'ok',app:recentTarget.app};
+  });
+  ipcMain.handle('traceattention:clearTarget',event=>{
+    if (!owned(event,'panel')) return {status:'denied'};
+    clearTargets();
+    return {status:'ok'};
+  });
+  ipcMain.handle('traceattention:lockSwitchOrigin',(event,token)=>{
+    if (!owned(event,'panel')) return {status:'denied'};
+    const seen=observedTargets.get(token);
+    if (!seen || seen.expires<=Date.now()) return {status:'unavailable'};
+    lockedOrigin={token,identity:seen.identity};
+    return {status:'ok'};
+  });
+  ipcMain.handle('traceattention:clearSwitchOrigin',(event,token)=>{
+    if (!owned(event,'panel')) return {status:'denied'};
+    if (lockedOrigin?.token===token) lockedOrigin=null;
+    return {status:'ok'};
+  });
+  ipcMain.handle('traceattention:restoreTarget',(event,token)=>{
+    if (!owned(event,'panel')) return {status:'denied'};
+    const target=confirmedTarget || (lockedOrigin?.token===token && lockedOrigin?.identity);
+    return target && activity.restoreTarget ? activity.restoreTarget(target) : {status:'unavailable'};
+  });
+  for (const method of ['requestPermission']) {
     ipcMain.handle('traceattention:' + method, event => owned(event, 'panel') ? activity[method]() : { status: 'denied' });
   }
   ipcMain.handle('traceattention:publishStatus', (event, payload) => {
@@ -180,15 +243,7 @@ async function startAttention(electron) {
     else openPanel();
   });
   ipcMain.handle('traceattention:hidePanel', event => { if (owned(event, 'panel')) panel.hide(); });
-  ipcMain.handle('traceattention:openStudy', event => {
-    if (!owned(event, 'panel')) return;
-    const args = app.isPackaged ? [] : [root];
-    const child = spawn(process.execPath, [...args, '--study-demo'], { detached: true, stdio: 'ignore' });
-    return new Promise(resolve => {
-      child.once('error', () => resolve({ status: 'unavailable' }));
-      child.once('spawn', () => { child.unref(); resolve({ status: 'ok' }); });
-    });
-  });
+  ipcMain.handle('traceattention:openRecords', event => owned(event,'panel') ? openRecords() : {status:'denied'});
   ipcMain.on('traceattention:dragStart', event => {
     if (owned(event, 'pet')) drag = { point: screen.getCursorScreenPoint(), bounds: pet.getBounds() };
   });
@@ -205,6 +260,7 @@ async function startAttention(electron) {
   broadcastStatus();
   showCompanion(true);
   pet.showInactive();
-  if (process.argv.includes('--show-panel')) openPanel();
+  if (wantsRecords(process.argv)) await openRecords();
+  else if (process.argv.includes('--show-panel')) openPanel();
 }
 module.exports = { startAttention, dockPosition };

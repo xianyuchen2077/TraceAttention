@@ -42,10 +42,17 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   const screen = Object.assign(new EventEmitter(), {
     getCursorScreenPoint: () => cursor, getDisplayNearestPoint: () => { queries++; return {workArea:area}; }, getDisplayMatching: () => ({workArea:area}), getPrimaryDisplay: () => ({workArea:area})
   });
+  let foreground='first', restored=null;
+  const identities=new WeakMap();
+  const activity={
+    async sample(){const sample={status:'ok',app:foreground,title:''};identities.set(sample,{foreground});return sample;},
+    targetFor(sample){return identities.get(sample);},
+    restoreTarget(identity){restored=identity.foreground;return {status:'ok'};}
+  };
   await startAttention({
     app, screen, shell:{showItemInFolder(bundle){revealed.push(bundle);}, async openExternal(url) { settingsUrls.push(url); }}, Menu:{buildFromTemplate(items) { menuItems = items; return {popup(){}}; }},
     BrowserWindow: Window, ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), on: (channel, fn) => listeners.set(channel, fn) }
-  });
+  },{activity});
   t.after(() => app.emit('before-quit'));
   const [pet, panel, companion] = windows;
   assert.deepEqual([companion.options.width, companion.options.height], [58,56]);
@@ -133,6 +140,34 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   assert.deepEqual(revealed,[]);
   assert.deepEqual(await handlers.get('traceattention:revealCurrentApp')(panelSender,'/untrusted.app'), {status:mac?'ok':'unavailable'});
   assert.deepEqual(revealed,mac?['/Applications/Test.app']:[]);
+  for (const name of ['openRecords','rememberTarget','restoreTarget','clearTarget']) {
+    assert.deepEqual(await handlers.get('traceattention:'+name)(guest,'fake'),{status:'denied'});
+  }
+  assert.deepEqual(await handlers.get('traceattention:rememberTarget')(panelSender,'forged'),{status:'unavailable'});
+  assert.deepEqual(await handlers.get('traceattention:restoreTarget')(panelSender),{status:'unavailable'});
+  const invoke=(name,arg)=>handlers.get('traceattention:'+name)(panelSender,arg);
+  const first=await invoke('sample');
+  foreground='second';
+  const second=await invoke('sample');
+  assert.equal((await invoke('restoreTarget',first.targetToken)).status,'unavailable');
+  assert.equal((await invoke('lockSwitchOrigin',first.targetToken)).status,'ok');
+  assert.equal((await invoke('restoreTarget',first.targetToken)).status,'ok');
+  assert.equal(restored,'first');
+  assert.equal((await invoke('rememberTarget',second.targetToken)).status,'ok');
+  await invoke('restoreTarget',first.targetToken);
+  assert.equal(restored,'second');
+  await invoke('clearTarget');
+  assert.equal((await invoke('lockSwitchOrigin',first.targetToken)).status,'unavailable');
+  assert.equal((await invoke('restoreTarget',second.targetToken)).status,'unavailable');
+  const records = handlers.get('traceattention:openRecords');
+  assert.deepEqual(await records(panelSender),{status:'ok'});
+  const recordWindow=windows.at(-1);
+  assert.match(recordWindow.webContents.mainFrame.url,/attention\/records.html$/);
+  assert.equal(recordWindow.options.webPreferences.preload,undefined);
+  const windowCount=windows.length;
+  await records(panelSender);
+  app.emit('second-instance',{},['--study-demo']);
+  assert.equal(windows.length,windowCount);
   const publish = handlers.get('traceattention:publishStatus');
   const status = {state:'sampling', reminder:true, reminderReason:'activity', label:'private window title'};
   const prior = sent.length;

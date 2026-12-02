@@ -1,7 +1,7 @@
 /* Two local material cases. All generation below uses explicit simulated results. */
 (function(){
  'use strict';
- const packs=window.StudyPetMaterials,e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const packs=window.TraceAttentionMaterials,e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const source='<span class="pill case-simulation">模拟建议 · 未调用 API</span>';
  function create({getState,execute,openView,onChange,onNotice,flushAll,isLocked,onEditStep}){
   const local={caseId:'hci',screen:'intro',selected:null,intents:{},edits:{},readers:{},review:null,timer:null,job:null,editId:null,previewPage:1,previewReturn:'intro',savedId:null};
@@ -18,7 +18,7 @@
   function schedule(){clearTimeout(local.timer);local.timer=setTimeout(()=>flushAll().catch(()=>{}),650);}
   function cancel(message){if(local.job){local.job=null;if(message)onNotice(message);onChange();}}
   function changed(d){d.rev++;schedule();}
-  function heading(title,text,pose='idle'){return `<div class="hero"><div class="hero-copy"><div class="eyebrow">${e(pack().subtitle)} · 本地材料</div><h1>${e(title)}</h1><p class="intro">${e(text)}</p></div>${window.StudyPetArt.cat(pose)}</div>`;}
+  function heading(title,text,pose='idle'){return `<div class="hero"><div class="hero-copy"><div class="eyebrow">${e(pack().subtitle)} · 本地材料</div><h1>${e(title)}</h1><p class="intro">${e(text)}</p></div>${window.TraceAttentionArt.cat(pose)}</div>`;}
  // 首次启动时在案例页顶部固定一条引导，告诉新手“还差哪一步”，走完才回正式使用。
  function guideStrip(caseId){
   const prog=state().runtime?.tutorial;if(!prog||prog.completedAt)return '';const c=prog.cases?.[caseId];if(!c)return '';
@@ -121,6 +121,6 @@
   function discard(){clearTimeout(local.timer);cancel();local.intents={};local.edits={};local.readers={};local.review=null;local.editId=null;}
   return {chooser,home,render,study:t=>{local.screen='study';return study(t);},outline:t=>{local.screen='outline';return outline(t);},feedback:t=>{local.screen='feedback';return feedback(t);},review:t=>{local.screen='review';return review(t);},coach,flush,handle,input,change,cancel,banner,discard,prepareReview:()=>{if(local.review?.history)local.review=null;local.screen='review';},navTab:()=>['feedback','review'].includes(local.screen)?'feedback':local.screen==='outline'?'tasks':'home',isReview:()=>local.screen==='review',openReview:t=>{local.caseId=t.caseId;show('review');},openStudy:t=>{local.caseId=t.caseId;show('study');}};
  }
- window.StudyPetCases={create};
+ window.TraceAttentionCases={create};
 })();
 

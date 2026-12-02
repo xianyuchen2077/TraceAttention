@@ -1,3 +1,4 @@
+const {learningProfile}=require('../tables/learning-profile.cjs');
 const {bindLearningRoutes}=require('../../learning/routes/LearningRoutes.cjs');
 const path=require('node:path');
 const fs=require('node:fs');
@@ -11,13 +12,13 @@ const {createFocusWatch}=require('../../focus/api/focus-watch.cjs');
 async function startStudyApp() {
   const {app,BrowserWindow,ipcMain,screen,Menu,safeStorage}=require('electron');
   const dataArg=process.argv.find(x=>x.startsWith('--study-data-dir='));
-  const dataDir=dataArg?path.resolve(dataArg.slice('--study-data-dir='.length)):path.join(app.getPath('appData'),'StudyPet-OS-Demo');
+  const dataDir=dataArg?path.resolve(dataArg.slice('--study-data-dir='.length)):learningProfile(app.getPath('appData'));
   fs.mkdirSync(dataDir,{recursive:true});
   app.setName('TraceAttention');app.setPath('userData',dataDir);
   if(!app.requestSingleInstanceLock()){app.quit();return null;}
   const testMode=process.argv.includes('--study-test');
   const rootDir=path.join(__dirname,'../../../..');
-  // Reuse the framework's installed store adapter in a separate StudyPet profile.
+  // Reuse the framework's installed store adapter in a separate TraceAttention profile.
   const store=require('../tables/store.js');
   const KEY='studyDemo.v1';
   const aiFile=path.join(dataDir,'study-ai.json');
@@ -39,7 +40,7 @@ async function startStudyApp() {
       engine.dispatch('focus.candidate',{app:candidate.app,label:candidate.label,seconds:candidate.seconds}).catch(()=>{});
     },
     onStatus:status=>{watchStatus=status;},
-    onError:error=>{console.warn('[StudyPet] 前台窗口采样：',error.message);watchStatus={kind:'error',label:`监测暂时不可用：${error.message}`};}
+    onError:error=>{console.warn('[TraceAttention] 前台窗口采样：',error.message);watchStatus={kind:'error',label:`监测暂时不可用：${error.message}`};}
   });
   function syncFocusWatch(state) {
     // 不只在一轮学习中采样：桌宠本身就是「该开始/该回来了」的提醒入口。
@@ -106,4 +107,4 @@ async function startStudyApp() {
   return {engine,windows};
 }
 module.exports={startStudyApp};
-if(require.main===module)startStudyApp().catch(error=>{console.error('StudyPet启动失败:',error.message);process.exitCode=1;});
+if(require.main===module)startStudyApp().catch(error=>{console.error('TraceAttention启动失败:',error.message);process.exitCode=1;});

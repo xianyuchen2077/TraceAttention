@@ -34,7 +34,7 @@ async function check(id, run) {
 }
 
 async function launch() {
-  const env = { ...process.env, STUDYPET_PROBE_DATA: dataDir, NO_PROXY: '127.0.0.1,localhost', HTTP_PROXY: '', HTTPS_PROXY: '', ALL_PROXY: '' };
+  const env = { ...process.env, TRACEATTENTION_PROBE_DATA: dataDir, NO_PROXY: '127.0.0.1,localhost', HTTP_PROXY: '', HTTPS_PROXY: '', ALL_PROXY: '' };
   delete env.ELECTRON_RUN_AS_NODE;
   app = await _electron.launch({
     executablePath: require('electron'),
@@ -155,7 +155,7 @@ async function main() {
     // A generated 1x1 PNG, not a desktop screenshot.
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlmsAAAAASUVORK5CYII=';
     const result = await app.evaluate(async (_electron, image) => {
-      const p = global.__studyPetProbe;
+      const p = global.__traceAttentionProbe;
       return p.api.callOpenAICompatibleWithVision([{ role: 'user', content: 'probe-synthetic-image' }], image, p.store.getActiveConfig());
     }, png);
     assert.equal(result.success, true);

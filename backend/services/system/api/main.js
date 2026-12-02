@@ -1,9 +1,11 @@
 'use strict';
 const electron = require('electron');
 const path = require('node:path');
-if (!process.argv.includes('--study-demo') && !electron.app.commandLine.hasSwitch('user-data-dir')) {
+const appData = electron.app.getPath('appData');
+if (!process.argv.includes('--study-demo') && !electron.app.commandLine.hasSwitch('user-data-dir') &&
+    electron.app.getPath('userData') === path.join(appData, 'TraceAttention')) {
   // Keep workspaces and reports in the profile used before the display-name change.
-  const profile = path.join(electron.app.getPath('appData'), 'traceattention');
+  const profile = path.join(appData, 'traceattention');
   require('node:fs').mkdirSync(profile, { recursive: true });
   electron.app.setPath('userData', profile);
 }

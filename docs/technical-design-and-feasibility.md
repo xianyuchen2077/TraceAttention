@@ -1,11 +1,11 @@
 > 历史评估文档：包含早期设计与当时验证范围。当前功能、运行方式和限制以仓库首页与简短指南为准；机器本地路径已改为相对引用，运行结果文件未公开。
 
-# StudyPet 桌面学习伙伴技术设计与可行性评估
+# TraceAttention 桌面学习伙伴技术设计与可行性评估
 
 日期：2026 年 11 月 12 日
 适用团队：A、B 为软件工程同学，C 为美术同学；剩余约三天
 源码基线：`JianguSheng/yuns-desktop-pet`，提交 `72c26da4a74e4a15944d3c131a75dc9113329a17`
-项目位置：StudyPet（本地研究或历史验证材料，未随源码发布）
+项目位置：TraceAttention（本地研究或历史验证材料，未随源码发布）
 文档状态：设计提案与可行性评估。新增学习功能尚未接入产品；本轮完成了依赖安装、基线运行探针、Windows API 探针及目录打包验证。
 
 ## 1 结论与三天交付目标
@@ -266,7 +266,7 @@ flowchart LR
 | `frontend/study-panel.js`、`frontend/study-panel.css` | 学习卡、检查点、回顾表单、草稿和错误反馈 | B；C 提供线框 |
 | `config/demo-scenarios.json` | 两个主任务与误判纠正、链接失效、保存失败的预置内容 | B；C 整理文案 |
 | `tests/study-state.test.js`、`tests/study-service.test.js` | 状态和存储失败/并发等关键行为测试 | A/B |
-| `assets/studypet/` | C 的原创形象与少量状态素材 | C |
+| `assets/traceattention/` | C 的原创形象与少量状态素材 | C |
 
 修改现有文件的范围：
 
@@ -688,7 +688,7 @@ V11 的实际结果：编辑第 0 轮 A 为 `A edited` 后，数据中的提问�
 依赖和 Electron 二进制已安装在项目目录；现有产品源码、`package.json` 和锁文件保持原样。本轮新增内容在 `docs/`，构建和测试数据在已忽略的 `.cache/`。在正常桌面会话中可按以下命令启动原项目；这不会自动获得本文规划的学习功能：
 
 ```powershell
-Set-Location -LiteralPath 'StudyPet'
+Set-Location -LiteralPath 'TraceAttention'
 npm.cmd start
 ```
 
@@ -699,7 +699,7 @@ npm.cmd start
 探针额外依赖 Playwright。本机已通过捆绑依赖提供，没有把它写入项目依赖。当前机器可运行：
 
 ```powershell
-Set-Location -LiteralPath 'StudyPet'
+Set-Location -LiteralPath 'TraceAttention'
 $env:NODE_PATH = 'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1110-973-0_26.1110.973.0_x64__3k8sg7r9htsxt\dependencies\node\node_modules'
 node docs\verification\feasibility-probe.cjs
 & '.\docs\verification\foreground-probe.ps1'

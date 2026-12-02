@@ -11,7 +11,7 @@ function render(state){
   if(!state.invitation&&!state.focus?.alert&&state.runtime.tutorial&&!state.runtime.tutorial.completedAt){pose='idle';label='新手引导';}
   if(state.runtime.view==='reflection'){pose='review';label='回顾中';}
   if(state.runtime.error&&dismissedError!==state.runtime.error.message){pose='error';label='待处理';}
-  document.querySelector('#pet-hit').innerHTML=window.StudyPetArt.cat(pose);
+  document.querySelector('#pet-hit').innerHTML=window.TraceAttentionArt.cat(pose);
   document.querySelector('#pet-caption').textContent=label;
   document.querySelector('#pet-record').textContent=`${state.prefs.recording?(state.prefs.recordingPaused?'记录暂停':'记录中'):'记录关'}·监测${state.focus?.enabled?'开':'关'}`;
   const bubble=document.querySelector('#invitation'),focusAlert=state.focus?.alert||null,showAlert=!!focusAlert&&!state.invitation;

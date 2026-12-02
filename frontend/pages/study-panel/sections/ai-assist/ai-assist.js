@@ -60,7 +60,7 @@
         const options=preview;preview=null;onChange();void run(options);return true;
       }
       if(action==='ai-save-settings'||action==='ai-forget-key'){
-        if(!api?.saveAISettings){error='请从桌面 StudyPet 打开 API 设置。';onChange();return true;}
+        if(!api?.saveAISettings){error='请从桌面 TraceAttention 打开 API 设置。';onChange();return true;}
         saving=true;error='';cancel();onChange();
         try{
           const forget=action==='ai-forget-key';const r=await new SaveAISettingsMessage({mode:forget?'local':config.mode,model:config.model,apiKey:forget?'':secret,remember:config.remember,forgetKey:forget}).send(api);
@@ -78,5 +78,5 @@
     function closePreview(){preview=null;error='';onChange();}
     return {init,ready,settingsView,restoreSecret,open,previewView,banner,handle,input,cancel,closePreview,hasPreview:()=>!!preview,clearSecret:()=>{secret='';}};
   }
-  window.StudyPetAI={create};
+  window.TraceAttentionAI={create};
 })();

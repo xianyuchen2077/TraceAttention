@@ -83,5 +83,5 @@
   }
 
   if(typeof module==='object') module.exports={renderMarkdown};
-  else root.StudyPetMarkdown={renderMarkdown};
+  else root.TraceAttentionMarkdown={renderMarkdown};
 })(globalThis);

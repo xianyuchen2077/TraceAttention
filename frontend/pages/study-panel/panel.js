@@ -6,11 +6,11 @@
   const main = document.querySelector('#main');
   const overlay = document.querySelector('#overlay');
   const e = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const cat = (pose='idle',size='') => window.StudyPetArt.cat(pose,size);
+  const cat = (pose='idle',size='') => window.TraceAttentionArt.cat(pose,size);
   const ui = window.createPanelState();
   let state = null;
-  const ai=window.StudyPetAI.create({api,onChange:()=>render(),onNotice:showNotice});
-  const cases=window.StudyPetCases.create({getState:()=>state,execute,openView:setView,onChange:render,onNotice:showNotice,flushAll:flushDrafts,isLocked:()=>ordinaryLocked(),onEditStep:openEditor});
+  const ai=window.TraceAttentionAI.create({api,onChange:()=>render(),onNotice:showNotice});
+  const cases=window.TraceAttentionCases.create({getState:()=>state,execute,openView:setView,onChange:render,onNotice:showNotice,flushAll:flushDrafts,isLocked:()=>ordinaryLocked(),onEditStep:openEditor});
   const activeTask = () => state?.tasks.find(t=>t.id===state.activeTaskId);
   const unfinished = taskId => [...state.rounds].reverse().find(r=>r.taskId===taskId&&r.status!=='ended');
   const selectedStep = t => t?.steps.find(v=>v.id===t.currentStepId);
@@ -226,7 +226,7 @@
       ${companion('是否完成，由你确认。','study')}`}`;
   }
   function materialFrame(t) {
-    if(t.materialMode==='external')return `<div class="material-shell"><div class="material-head">${e(t.material.label)} · 由我自己准备</div><div class="external-material"><h2>回到自己的教材、笔记或练习</h2><p>${e(t.material.position)}</p><p class="muted">StudyPet 保留目标与眼前一步。按自己的方式学习，想核对理解时再回来写一句。</p><p class="small">没有读取你的文件或其他窗口。AI 只看到你确认发送的文字。</p></div></div>`;
+    if(t.materialMode==='external')return `<div class="material-shell"><div class="material-head">${e(t.material.label)} · 由我自己准备</div><div class="external-material"><h2>回到自己的教材、笔记或练习</h2><p>${e(t.material.position)}</p><p class="muted">TraceAttention 保留目标与眼前一步。按自己的方式学习，想核对理解时再回来写一句。</p><p class="small">没有读取你的文件或其他窗口。AI 只看到你确认发送的文字。</p></div></div>`;
     const tab=ui.materialTab||t.material.id;
     return `<div class="material-shell"><div class="material-tabs" role="tablist" aria-label="学习材料"><button type="button" role="tab" data-action="material-practice" aria-selected="${tab==='practice'}"${disabled()}>进程与线程图解</button><button type="button" role="tab" data-action="material-tutorial" aria-selected="${tab==='tutorial'}"${disabled()}>资源分类自测</button></div><div class="material-head">操作系统 · 同一进程内线程资源归属 · 本地学习示例</div>${window.OSLearningMaterial.render({taskId:t.id,tab,disabled:ordinaryLocked()})}</div>`;
   }
@@ -771,7 +771,7 @@
   let coachFrame=null;
   main.addEventListener('scroll',()=>{if(coachFrame)return;coachFrame=requestAnimationFrame(()=>{coachFrame=null;positionCoach({scroll:false});});},{passive:true});
   window.addEventListener('resize',()=>positionCoach({scroll:false}));
-  if(!api){main.innerHTML='<div class="error">学习面板暂时没有连接成功。请重新从 StudyPet 打开。</div>';return;}
+  if(!api){main.innerHTML='<div class="error">学习面板暂时没有连接成功。请重新从 TraceAttention 打开。</div>';return;}
   ai.init();
   api.onState(next=>{
     state=next;render();

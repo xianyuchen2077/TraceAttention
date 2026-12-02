@@ -29,7 +29,7 @@ test('前台窗口分类：娱乐页面先于学习页面',()=>{
   assert.equal(classify({process:'chrome',title:'taobao.com 购物车'},defaultRules).kind,'entertainment');
   assert.equal(classify({process:'Code',title:'engine.cjs - Visual Studio Code'},defaultRules).kind,'study');
   assert.equal(classify({process:'explorer',title:'此电脑'},defaultRules).kind,'neutral');
-  assert.equal(classify({process:'chrome',title:'StudyPet · 学习面板'},defaultRules).kind,'self');
+  assert.equal(classify({process:'chrome',title:'TraceAttention · 学习面板'},defaultRules).kind,'self');
   // 规则可以按需替换，便于把某个站点设为允许。
   const rules=createRules({entertainment:defaultRules.entertainment.filter(item=>item.app!=='zhihu')});
   assert.equal(classify({process:'chrome',title:'如何自学操作系统 - 知乎'},rules).kind,'neutral');
@@ -58,7 +58,7 @@ test('连续停留达到阈值才产生一次候选，离开后重新计时',()=
 test('短暂的娱乐页面与自己的窗口不会提醒',()=>{
   const fired=[];
   const watch=createFocusWatch({autoStart:false,thresholdSec:20,spawnFn:()=>{throw Error('no spawn');},onCandidate:c=>fired.push(c),selfPids:[999]});
-  watch.inject({pid:999,process:'studypet',title:'抖音'},0);
+  watch.inject({pid:999,process:'traceattention',title:'抖音'},0);
   watch.inject({pid:1,process:'chrome',title:'百度一下'},1000);
   watch.inject({pid:1,process:'chrome',title:'bilibili 首页'},8000);
   watch.inject({pid:1,process:'chrome',title:'Visual Studio Code'},10000);

@@ -21,7 +21,7 @@ function createStudyWindows({BrowserWindow,screen,Menu,rootDir,testMode=false,al
     const work=screen.getPrimaryDisplay().workArea;
     pet.setPosition(work.x+work.width-115,work.y+work.height-125);
     lockNavigation(pet);
-    pet.loadFile(path.join(rootDir,'frontend/pages/study-pet/pet.html'));
+    pet.loadFile(path.join(rootDir,'frontend/pages/learning-pet/pet.html'));
     pet.webContents.on('did-finish-load',()=>sendState(pet));
     pet.on('ready-to-show',()=>{if(!testMode&&alive(pet))pet.showInactive();});
     pet.on('close',event=>{if(!allowClose){event.preventDefault();onQuit();}});

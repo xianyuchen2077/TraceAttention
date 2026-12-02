@@ -1,4 +1,4 @@
-# StudyPet 服务与页面
+# TraceAttention 服务与页面
 
 Electron 主进程按业务划分本地服务。启动入口在 `backend/services/system/api/main.js`，由运行参数决定打开学习桌宠还是经典助手。学习模式使用 `host.cjs` 装配窗口、生命周期和各服务的依赖。
 

@@ -1,6 +1,6 @@
 # TraceAttention
 
-TraceAttention 是一个全局悬浮的小猫桌面插件。点击猫身，在猫的正下方展开逐步任务卡；再点一次收起。拖动小猫的把手时，展开的卡片会跟随移动。macOS 菜单栏的爪印可重新打开工作台或退出。
+TraceAttention 是一个全局悬浮的小猫桌面插件。点击猫身，在猫的正下方展开逐步任务卡；再点一次收起。拖动小猫的把手时，展开的卡片会跟随移动。Electron 版可右键小猫打开工作台或退出；macOS 原生宿主也提供菜单栏爪印。
 
 ## Electron 桌面插件
 
@@ -45,13 +45,13 @@ TraceAttention 是一个全局悬浮的小猫桌面插件。点击猫身，在�
 
 [简短指南](docs/guide.md) · [两个材料案例](docs/material-cases.md) · [保留的接口说明](docs/deepseek.md)
 
-[下载 Windows 演示包](https://github.com/xianyuchen2077/StudyPet/releases/tag/v2.4.0) · [观看三分钟演示](https://github.com/xianyuchen2077/StudyPet/releases/download/v2.4.0/StudyPet_TwoCases_Demo.mp4) · [仓库内视频](docs/demo/StudyPet_TwoCases_Demo.mp4)
+[下载桌面构建](https://github.com/xianyuchen2077/TraceAttention/actions/workflows/desktop-ci.yml?query=branch%3Aci%2Ftraceattention-desktop) · [观看三分钟演示](docs/demo/TraceAttention_TwoCases_Demo.mp4)
 
 ## 运行
 
-完整Windows目录包运行 `StudyPet.exe`，保留同目录文件。源码运行 `npm ci` 后执行 `npm start`；已有依赖可双击 `StudyPet.cmd`。
+在 Windows 目录包中运行 `TraceAttention.exe`，点击工作台的「学习面板」。从源码启动学习模式可运行 `npm run study`，或安装依赖后双击 `TraceAttention-Learning.cmd`。
 
-- `npm run test:study`：全部行为检查。
+- `npm test`：运行完整行为检查。
 - `npm run test:cases`：两个材料案例检查。
 - `npm run dev`：开发模式。
 - `npm run build`：Windows构建。
@@ -59,7 +59,7 @@ TraceAttention 是一个全局悬浮的小猫桌面插件。点击猫身，在�
 
 关闭面板后桌宠保留，按住可拖动，双击打开，右键菜单退出。计划可修改、排序和合并；只开始所选板块，其余保持待办。暂停、切换和关闭可保留位置与草稿。回顾按板块与轮次保存，不把读完、回顾、掌握和总任务完成混为一谈。
 
-默认资料在 `%APPDATA%/StudyPet-OS-Demo`，旧数据保留。记录与邀请分别控制、默认关闭；专注提醒默认开启，只读前台窗口的进程名和标题，可在设置中关闭。不截图、不读取页面内容、不保存浏览历史，不提供专注评分或自动掌握结论。
+新安装的学习资料在 `%APPDATA%/TraceAttention-Learning`，升级时自动识别已有的学习资料目录。记录与邀请分别控制、默认关闭；专注提醒默认开启，只读前台窗口的进程名和标题，可在设置中关闭。不截图、不读取页面内容、不保存浏览历史，不提供专注评分或自动掌握结论。
 
 ## 专注提醒（前台窗口）
 

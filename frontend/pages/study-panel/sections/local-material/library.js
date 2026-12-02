@@ -21,7 +21,7 @@ const StudyMaterialLibrary = (() => {
       let item = null;
       if (select.value) item = JSON.parse(localStorage.getItem(select.value));
       reader.replaceChildren();
-      if (item?.markdown) reader.innerHTML = window.StudyPetMarkdown.renderMarkdown(item.source);
+      if (item?.markdown) reader.innerHTML = window.TraceAttentionMarkdown.renderMarkdown(item.source);
       else if (item) {
         for (const line of item.source.split(/\r?\n/).filter(line => line.trim())) {
           const para = document.createElement('p');

@@ -41,8 +41,8 @@ const STUDY = [
 ];
 
 // 本应用自己的窗口不参与判断，避免点开桌宠时被误认为分心。
-const IGNORED_TITLES = ['studypet','yuns桌面助手','学习面板','学习伙伴'];
-const IGNORED_PROCESSES = ['studypet','traceattention'];
+const IGNORED_TITLES = ['traceattention','yuns桌面助手','学习面板','学习伙伴'];
+const IGNORED_PROCESSES = ['traceattention'];
 
 function createRules({entertainment=ENTERTAINMENT,study=STUDY}={}) {
   return {

@@ -1,4 +1,4 @@
-# StudyPet 学习桌宠原型
+# TraceAttention 学习桌宠原型
 
 完整项目说明见 [README](README.md)，试玩步骤见 [简短指南](docs/guide.md)。
 

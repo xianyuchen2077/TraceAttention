@@ -37,7 +37,7 @@ test('real non-interactive Windows PowerShell parses the production script and r
     const original = Buffer.from(args.at(-1),'base64').toString('utf16le');
     // Only replace the foreground handle lookup, preserving the real PowerShell, Add-Type and
     // serialization path. Shared or headless runners never inspect another application's title.
-    const lookup = '[StudyPetForegroundWindow]::GetForegroundWindow()';
+    const lookup = '[TraceAttentionForegroundWindow]::GetForegroundWindow()';
     assert.ok(original.includes(lookup));
     const script = original.replace(lookup,'[IntPtr]::Zero');
     const output = await run(exe,[...args.slice(0,-1),Buffer.from(script,'utf16le').toString('base64')],options);

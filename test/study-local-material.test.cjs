@@ -35,7 +35,7 @@ function openPanel(storage) {
   };
   const context = {document, localStorage:storage, TextDecoder, crypto:{randomUUID},
     Option:class {constructor(text,value){Object.assign(this,{text,value});}},
-    window:{StudyPetMarkdown:markdown, confirm:() => false},
+    window:{TraceAttentionMarkdown:markdown, confirm:() => false},
     startPlan:plan => {plans.push(JSON.parse(JSON.stringify(plan))); return true;}};
   vm.runInNewContext(fs.readFileSync(path.join(base,'sections/local-material/library.js'),'utf8')+
     '\nStudyMaterialLibrary.setup(startPlan);', context);

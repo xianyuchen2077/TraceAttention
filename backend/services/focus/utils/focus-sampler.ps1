@@ -1,4 +1,4 @@
-# StudyPet foreground sampler (Windows).
+# TraceAttention foreground sampler (Windows).
 # Long-running helper: prints one JSON line per sample to stdout:
 #   {"pid":1234,"process":"chrome","title":"...","titleB64":"..."}
 # title is also provided base64(UTF-8) so the parent never depends on the
@@ -15,7 +15,7 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Text;
 using System.Runtime.InteropServices;
-public static class StudyPetForegroundWindow {
+public static class TraceAttentionForegroundWindow {
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")]
@@ -28,14 +28,14 @@ public static class StudyPetForegroundWindow {
 if ($IntervalMs -lt 500) { $IntervalMs = 500 }
 
 while ($true) {
-    $handle = [StudyPetForegroundWindow]::GetForegroundWindow()
+    $handle = [TraceAttentionForegroundWindow]::GetForegroundWindow()
     $processId = 0
     $title = ''
     if ($handle -ne [IntPtr]::Zero) {
         [uint32]$processId = 0
-        [void][StudyPetForegroundWindow]::GetWindowThreadProcessId($handle, [ref]$processId)
+        [void][TraceAttentionForegroundWindow]::GetWindowThreadProcessId($handle, [ref]$processId)
         $buffer = New-Object System.Text.StringBuilder 512
-        $length = [StudyPetForegroundWindow]::GetWindowTextW($handle, $buffer, $buffer.Capacity)
+        $length = [TraceAttentionForegroundWindow]::GetWindowTextW($handle, $buffer, $buffer.Capacity)
         if ($length -gt 0) { $title = $buffer.ToString(0, $length) }
     }
     $processName = ''

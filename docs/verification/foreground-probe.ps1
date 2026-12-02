@@ -4,7 +4,7 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Text;
 using System.Runtime.InteropServices;
-public static class StudyPetForegroundProbe {
+public static class TraceAttentionForegroundProbe {
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")]
@@ -17,14 +17,14 @@ $validHandles = 0
 $validProcesses = 0
 $captionsPresent = 0
 for ($sampleIndex = 0; $sampleIndex -lt 5; $sampleIndex++) {
-    $windowHandle = [StudyPetForegroundProbe]::GetForegroundWindow()
+    $windowHandle = [TraceAttentionForegroundProbe]::GetForegroundWindow()
     if ($windowHandle -ne [IntPtr]::Zero) {
         $validHandles++
         [uint32]$foregroundProcessId = 0
-        $threadId = [StudyPetForegroundProbe]::GetWindowThreadProcessId($windowHandle, [ref]$foregroundProcessId)
+        $threadId = [TraceAttentionForegroundProbe]::GetWindowThreadProcessId($windowHandle, [ref]$foregroundProcessId)
         if (($threadId -gt 0) -and ($foregroundProcessId -gt 0)) { $validProcesses++ }
         $caption = New-Object System.Text.StringBuilder 512
-        $captionLength = [StudyPetForegroundProbe]::GetWindowTextW($windowHandle, $caption, $caption.Capacity)
+        $captionLength = [TraceAttentionForegroundProbe]::GetWindowTextW($windowHandle, $caption, $caption.Capacity)
         if ($captionLength -gt 0) { $captionsPresent++ }
     }
     Start-Sleep -Milliseconds 100

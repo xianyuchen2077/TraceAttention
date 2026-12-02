@@ -6,7 +6,7 @@ StudyPet 2.3 在现有桌宠和学习原型中加入可选的 DeepSeek 接口。
 
 ## 先配置
 
-从项目目录运行 `npm start`，或双击 `StudyPet.cmd`。在学习面板右上角打开 **设置 → DeepSeek 辅助**，选择 DeepSeek API，填写你自己的 API Key，保存设置。默认模型为 `deepseek-flash`，也可选择 `deepseek-v4-pro`。模型名称依据 2026-11-15 官方文档；未来更名时可在 `study/ai-settings.cjs` 更新。
+从项目目录运行 `npm start`，或双击 `StudyPet.cmd`。在学习面板右上角打开 **设置 → DeepSeek 辅助**，选择 DeepSeek API，填写你自己的 API Key，保存设置。默认模型为 `deepseek-flash`，也可选择 `deepseek-v4-pro`。模型名称依据 2026-11-15 官方文档；未来更名时可在 `backend/services/assistant/tables/ai-settings.cjs` 更新。
 
 密钥只在本机填写。勾选安全保存时，主进程使用 Electron `safeStorage` 加密，保存到当前用户资料目录的 `study-ai.json`，不会写入源码或学习数据。若系统加密不可用，可取消保存，仅在本次会话使用。空白密钥沿用已配置值；“清除本机密钥并停用”会切回本地模式。每位组员分别配置自己的密钥。
 
@@ -44,11 +44,11 @@ StudyPet 2.3 在现有桌宠和学习原型中加入可选的 DeepSeek 接口。
 
 ## 开发入口
 
-- `study/ai-contract.cjs`：输入白名单、元认知提示词与输出结构校验。
-- `study/ai-settings.cjs`：密钥加密、设置保存与仅会话密钥。
-- `study/ai-service.cjs`：固定官方地址，Chat Completions，关闭 thinking，JSON mode，输出上限 1600 token，超时、取消与错误归类。
-- `study/ai-ipc.cjs`：仅学习面板可用的 IPC；按当前任务筛选有效过程线索。
-- `renderer/study/ai-assist.js`：独立设置、发送预览和请求状态；`panel.js` 连接三处学习流程。
+- `backend/services/assistant/objects/ai-contract.cjs`：输入白名单、元认知提示词与输出结构校验。
+- `backend/services/assistant/tables/ai-settings.cjs`：密钥加密、设置保存与仅会话密钥。
+- `backend/services/assistant/api/ai-service.cjs`：固定官方地址，Chat Completions，关闭 thinking，JSON mode，输出上限 1600 token，超时、取消与错误归类。
+- `backend/services/assistant/routes/ai-ipc.cjs`：仅学习面板可用的 IPC；按当前任务筛选有效过程线索。
+- `frontend/pages/study-panel/sections/ai-assist/ai-assist.js`：独立设置、发送预览和请求状态；`panel.js` 连接三处学习流程。
 - `engine.cjs`：只接收通过结构与版本校验的候选，正式任务和回顾仍经用户确认。
 
 无需新增依赖。运行 `npm run test:study` 检查原有与新增行为，或 `npm run test:ai` 仅检查接口框架。HTTP 自动化测试使用假密钥和本地服务器，不消耗 API 额度。真实服务的鉴权、余额、网络可达性和中文建议质量，需要配置有效密钥后再作最终联调。

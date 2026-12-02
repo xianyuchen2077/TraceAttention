@@ -1,0 +1,178 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const model = require('../frontend/pages/attention/session.js');
+
+test('分组只生成候选，保留原始输入与用户次序',()=>{
+  const items=model.entries('  写大纲\n\n参考资料\n稍后问同学');
+  assert.deepEqual(model.suggest(items),['主线','材料','旁支']);
+  assert.deepEqual(items.map(x=>x.group),['待整理','待整理','待整理']);
+  assert.equal(items[0].raw,'  写大纲');
+});
+
+test('三种模式都可以暂存和续接，已保存报告独立于锚点',()=>{
+  for (const mode of Object.keys(model.modes)) {
+    const data=new Map();const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+    const session=model.start({mode,goal:'目标',step:'读一段',success:'写出解释',items:[{group:'旁支',raw:'查原图'}]},10);
+    model.write(storage,{reports:[{goal:'上一轮'}]});
+    model.write(storage,{anchor:model.anchor(session,'读完图注','解释图例',20)});
+    const saved=model.read(storage);
+    assert.equal(saved.anchor.step,'解释图例');assert.equal(saved.anchor.previous,'读完图注');
+    assert.deepEqual(saved.anchor.branches,['查原图']);assert.equal(saved.anchor.mode,mode);
+    model.write(storage,{anchor:null});assert.deepEqual(model.read(storage).reports,[{goal:'上一轮'}]);
+  }
+});
+
+test('活动采样需要执行中的会话与用户开启',()=>{
+  for(const screen of ['inbox','plan','check','help','pause','anchor','recall','end'])
+    assert.equal(model.sampleAllowed({},screen,true),false);
+  assert.equal(model.sampleAllowed(null,'work',true),false);
+  assert.equal(model.sampleAllowed({},'work',false),false);
+  assert.equal(model.sampleAllowed({},'work',true),true);
+});
+
+test('工作台出现或权限拒绝都不制造外部切换，同一应用换窗口仍计数',()=>{
+  const activity={attempts:7,valid:0,switches:0,workbench:0};
+  let prior=null;
+  function sample(result,focused=false){
+    const seen=model.observe(activity,prior,result,focused);
+    prior=seen.previous;
+    return seen.kind;
+  }
+  const browser={status:'ok',app:'Safari',title:'private material'};
+  assert.equal(sample(browser),'external');
+  assert.equal(sample({status:'ok',app:'traceattention',title:'工作台'}),'workbench');
+  assert.equal(sample({status:'ok',app:'Electron',title:'traceattention · 注意力工作台'}),'workbench');
+  assert.equal(sample({status:'ok',app:'另类宿主',title:'工作台'},true),'workbench');
+  assert.equal(sample({status:'denied'}),'empty');
+  assert.equal(sample(browser),'external');
+  assert.equal(sample({...browser,title:'other private title'}),'switch');
+  assert.deepEqual(activity,{attempts:7,valid:6,switches:1,workbench:3});
+});
+
+test('恢复及报告保留累计观察和用户自述，不写入系统返回的应用名或标题',()=>{
+  const session=model.start({mode:'deliver',goal:'提交',step:'绘图',success:'图例清楚',items:[]});
+  session.activity.attempts++;
+  model.observe(session.activity,null,{status:'ok',app:'PrivateApp',title:'secret title'});
+  session.checks.push('需要帮助');session.progress='完成草图';
+  const resumed=model.restore(model.anchor(session,'画草图','加图例'));
+  assert.deepEqual(resumed.activity,session.activity);
+  resumed.activity.attempts++;
+  model.observe(resumed.activity,null,{status:'ok',app:'PrivateApp',title:'different secret'});
+  const report=model.report(resumed,'回顾',50);
+  assert.equal(report.activity.valid,2);
+  assert.equal(report.activity.switches,0);
+  assert.equal(report.progress,'完成草图');
+  assert.deepEqual(report.checks,['需要帮助']);
+  assert.doesNotMatch(JSON.stringify([resumed,report]),/secret|PrivateApp/);
+  delete session.activity; delete session.checks;
+  assert.deepEqual(model.restore(session).activity,{attempts:0,valid:0,switches:0,workbench:0});
+});
+
+test('候选提醒需要真实切换后连续观察一分钟，中断及漏采清除候选',()=>{
+  const candidate=model.sustainedCandidate(null,'switch',100);
+  assert.equal(model.sustainedCandidate(candidate,'workbench',101),null);
+  assert.equal(model.sustainedCandidate(candidate,'external',30000),null);
+  assert.equal(model.sustainedCandidate(null,'external',100),null);
+  let current=candidate;
+  for(let t=10100;t<=60100;t+=10000)current=model.sustainedCandidate(current,'external',t);
+  assert.equal(current.ready,true);
+  assert.equal(model.sustainedCandidate(current,'switch',60200).ready,false);
+});
+
+test('锚点和回顾保留提醒与回应次数，旧记录恢复为零',()=>{
+  const session=model.start({mode:'explore',goal:'a',step:'b',success:'',items:[]});
+  session.reminders={timed:2,activity:1,answered:2};session.settings={minutes:5,sustained:true};
+  const resumed=model.restore(model.anchor(session,'上一步','下一步'));
+  assert.deepEqual(resumed.settings,session.settings);
+  assert.deepEqual(model.report(resumed,'').reminders,session.reminders);
+  delete session.reminders;
+  assert.deepEqual(model.restore(session).reminders,{timed:0,activity:0,answered:0});
+});
+
+test('宿主时钟和页面时钟同时触发只提醒一次，打开并回应后同步小猫且不发送任务/窗口文本',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const sent=[],handlers={},elements=new Map();
+  let onClock,onOpen,pageClock,now=1000;
+  const element={innerHTML:'',textContent:'',insertAdjacentHTML(){}};
+  const document={
+    querySelector:()=>element,
+    getElementById:id=>elements.get(id),
+    addEventListener:(event,fn)=>{handlers[event]=fn;},
+    hasFocus:()=>false
+  };
+  const bridge={
+    onTick:fn=>{onClock=fn;},onOpenReminder:fn=>{onOpen=fn;},
+    publishStatus:payload=>{sent.push({...payload});}
+  };
+  const sandbox=vm.createContext({window:{traceattention:bridge},document,AttentionSession:model,
+    Date:class extends Date { static now(){return now;} },localStorage:{getItem:()=>null},
+    structuredClone,setInterval:fn=>{pageClock=fn;}});
+  vm.runInContext(fs.readFileSync(require.resolve('../frontend/pages/attention/attention.js'),'utf8'),sandbox);
+  assert.equal(sent.at(-1).state,'idle');
+  vm.runInContext("session=M.start({mode:'recall',goal:'PRIVATE_GOAL',step:'PRIVATE_STEP',success:'',items:[]});interval=1;goto('work');",sandbox);
+  assert.equal(sent.at(-1).state,'off');
+  now+=60001;onClock();pageClock();
+  assert.equal(vm.runInContext('session.reminders.timed',sandbox),1);
+  assert.equal(sent.at(-1).reminder,true);
+  onOpen();assert.equal(vm.runInContext('screen',sandbox),'check');
+  await handlers.click({target:{closest:()=>({dataset:{action:'continuing'}})}});
+  assert.equal(vm.runInContext('session.reminders.answered',sandbox),1);
+  assert.equal(sent.at(-1).reminder,false);
+  assert.doesNotMatch(JSON.stringify(sent),/PRIVATE/);
+});
+
+test('拆解任务支持修改、跳过和提前结束，续接兼容旧锚点',()=>{
+  const base=model.start({mode:'deliver',goal:'交稿',step:'列纲',success:'',items:[],queue:['找图','写一段','校对']});
+  const next=model.completeStep(base,'写引言',1);
+  assert.deepEqual(next.completed,['列纲']);assert.deepEqual(next.skipped,['找图']);
+  assert.equal(next.step,'写引言');assert.deepEqual(next.queue,['校对']);
+  const resumed=model.restore(model.anchor(next,'整理大纲','写引言'));
+  const ended=model.completeStep(resumed,'');
+  assert.deepEqual(model.report(ended,'').queue,['校对']);
+  assert.deepEqual(base.completed,[]);
+  delete base.queue;delete base.skipped;
+  assert.deepEqual(model.restore(base).queue,[]);
+});
+
+test('采样还未返回时按关闭立即同步关闭，迟到的结果不会亮起小猫', async()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const states=[],handlers={};
+  let finishSample;
+  const surface={innerHTML:'',insertAdjacentHTML(){}};
+  const document={querySelector:()=>surface,getElementById:()=>null,hasFocus:()=>false,
+    addEventListener:(type,fn)=>{handlers[type]=fn;}};
+  const bridge={requestPermission:async()=>({status:'ok'}),
+    sample:()=>new Promise(resolve=>{finishSample=resolve;}),
+    publishStatus:payload=>{states.push(payload.state);}};
+  const context=vm.createContext({window:{traceattention:bridge},document,AttentionSession:model,Date,
+    localStorage:{getItem:()=>null},setInterval(){}});
+  vm.runInContext(fs.readFileSync(require.resolve('../frontend/pages/attention/attention.js'),'utf8'),context);
+  vm.runInContext("session=M.start({mode:'explore',goal:'目标',step:'当前',success:'',items:[]});goto('work');",context);
+  const click=()=>handlers.click({target:{closest:()=>({dataset:{action:'sampling'}})}});
+  const initial=click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(typeof finishSample,'function');
+  await click();
+  assert.equal(states.at(-1),'off');
+  finishSample({status:'ok',app:'Safari',title:'迟到的读数'});
+  await initial;
+  assert.equal(states.at(-1),'off');
+  assert.equal(vm.runInContext('session.activity.valid',context),0);
+});
+
+test('逐条提醒可续接，未勾选只保留处理时间，重复回应不会改写历史',()=>{
+  const session=model.start({mode:'deliver',goal:'目标',step:'步骤',success:'',items:[]});
+  model.recordReminder(session,'timed',10);
+  model.answerReminder(session,'私密选择',false,20);
+  model.recordReminder(session,'activity',30);
+  const resumed=model.restore(model.anchor(session,'已做','继续'));
+  model.answerReminder(resumed,'相关，继续',true,40);
+  model.answerReminder(resumed,'重复回应',true,50);
+  const report=model.report(resumed,'');
+  assert.deepEqual(report.reminderLog,[{reason:'timed',triggeredAt:10,answeredAt:20},
+    {reason:'activity',triggeredAt:30,answeredAt:40,response:'相关，继续'}]);
+  assert.doesNotMatch(JSON.stringify(report),/私密选择|重复回应/);
+  assert.deepEqual(report.reminders,{timed:1,activity:1,answered:2});
+  delete session.reminderLog;
+  assert.deepEqual(model.restore(session).reminderLog,[]);
+});

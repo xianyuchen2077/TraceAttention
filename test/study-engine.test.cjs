@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const enginePath = path.join(__dirname, '../study/engine.cjs');
+const enginePath = path.join(__dirname, '../backend/services/learning/api/engine.cjs');
 let createStudyEngine;
 if (fs.existsSync(enginePath)) ({createStudyEngine} = require(enginePath));
 
@@ -180,4 +180,25 @@ test('抽屉保存失败保留编辑，取消仅清理草稿；保留材料的�
 test('确认检查点或删除所属任务时清理对应编辑草稿',async()=>{
  const {engine:e}=await setup();const t=await start(e);await act(e,'editor.draft',{mode:'checkpoint',taskId:t.id,fields:{position:'03:20',nextAction:'检查连接目标'},returnView:'resume'});await act(e,'checkpoint.confirm',{position:'03:20',nextAction:'检查连接目标'});assert.equal(e.snapshot().editorDraft,null);
  await act(e,'editor.draft',{mode:'step',taskId:t.id,fields:{text:'尚未确认的修改'},returnView:'tasks'});await act(e,'task.delete',{taskId:t.id});assert.equal(e.snapshot().editorDraft,null);
+});
+
+test('本地 Markdown 章节生成草稿，后续小步须独立确认', async () => {
+  const base = '../frontend/pages/study-panel/sections/local-material/';
+  const {renderMarkdown} = require(base+'markdown.js');
+  const {makePlan} = require(base+'library.js');
+  const html = renderMarkdown('# 第一章\n## 第二章\n<script>alert(1)</script>\n![外图](https://example.com/img)');
+  assert.match(html, /<h1>第一章<\/h1>/);
+  assert.doesNotMatch(html, /<script>|<img|https:\/\//);
+  const article = {querySelectorAll: () => [{textContent:'第一章'}, {textContent:'第二章'}]};
+  const plan = makePlan('读书笔记.md', article);
+  const {engine} = await setup();
+  await act(engine,'draft.startup',{newDraft:true,...plan,materialSteps:plan.suggestions,status:'candidate',materialMode:'external'});
+  const draft = engine.snapshot().intentDrafts.at(-1);
+  assert.deepEqual(draft.suggestions, ['读完「第二章」，用自己的话记下一条要点']);
+  await act(engine,'plan.confirm',{draftId:draft.id});
+  const task = current(engine.snapshot());
+  assert.equal(task.steps.length,1);
+  assert.equal(task.steps[0].text,plan.firstStep);
+  await act(engine,'step.save',{taskId:task.id,text:draft.suggestions[0],acceptedSuggestion:draft.suggestions[0],fromDraftId:draft.id});
+  assert.equal(current(engine.snapshot()).steps.length,2);
 });

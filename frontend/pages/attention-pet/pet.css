@@ -1,0 +1,13 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body { display: grid; justify-items: center; align-content: center; user-select: none; }
+#pet { width: min(150px, 100vw); padding: 0; border: 0; border-radius: 32%; background: transparent; cursor: pointer; }
+#pet:focus-visible { outline: 2px dashed #54867b; outline-offset: -4px; }
+#pet img { display: block; width: 100%; pointer-events: none; }
+.handle { width: 48px; height: 16px; display: grid; place-items: center; cursor: grab; -webkit-app-region: drag; }
+.handle::before { content: ''; width: 24px; height: 4px; background: #69736e; border-radius: 6px; box-shadow: 0 0 0 1px #fff9; opacity: .65; }
+
+#status { position: absolute; right: 4px; bottom: 19px; padding: 3px 7px; border: 1px solid #b1bcb4;
+  border-radius: 10px; background: #f4f4ee; color: #354c42; font: 600 10px/1.3 system-ui, sans-serif; pointer-events: none; }
+#status[data-kind="sampling"] { background: #e0efdf; }
+#status[data-kind="reminder"] { background: #ffe5ae; border-color: #a87330; color: #624012; }

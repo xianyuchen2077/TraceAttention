@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {createStudyEngine}=require('../study/engine.cjs');
-const {scenarioState}=require('../study/fixtures.cjs');
+const {createStudyEngine}=require('../backend/services/learning/api/engine.cjs');
+const {scenarioState}=require('../backend/services/learning/utils/fixtures.cjs');
 let serial=0;const next=()=>String(++serial);
 test('具体学科意向形成资源归属目标和可动手的看图首步',async()=>{
  const e=createStudyEngine();await e.init();await e.dispatch('draft.suggest',{intent:'想复习操作系统的进程和线程，但总分不清。',scope:'resources'});

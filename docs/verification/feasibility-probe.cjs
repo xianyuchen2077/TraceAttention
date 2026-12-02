@@ -105,8 +105,8 @@ async function main() {
   await check('V03-chat-settings-windows', async () => {
     const result = { chat: await chat.title(), settings: await settings.title(), count: app.windows().length };
     assert.equal(result.count, 3);
-    assert.ok(chat.url().endsWith('/renderer/chat.html'));
-    assert.ok(settings.url().endsWith('/renderer/settings.html'));
+    assert.ok(chat.url().endsWith('/frontend/pages/chat/chat.html'));
+    assert.ok(settings.url().endsWith('/frontend/pages/settings/settings.html'));
     assert.ok(await chat.locator('textarea').count() > 0);
     assert.ok(await settings.locator('input').count() > 0);
     await chat.screenshot({ path: path.join(output, 'baseline-chat.png') });

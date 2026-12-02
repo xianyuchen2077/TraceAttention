@@ -208,7 +208,7 @@ project/
 ├── mcp-client.js        # MCP 客户端管理
 ├── proxy-server.js      # Gemini API 中转站
 ├── proxy-key-manager.js # API Key 管理
-├── renderer/            # 渲染进程
+├── frontend/            # 渲染进程
 │   ├── pet.html         # 桌宠窗口
 │   ├── chat.html/js/css # 对话窗口
 │   ├── settings.html/js/css # 设置窗口

@@ -33,8 +33,8 @@
 
 ## 开发与材料
 
-原PDF、99张分页图、逐页文字及来源哈希在 `renderer/study/materials/`。作业字体映射会造成中文提取乱码，本包文字、公式、图1与提交约束已对照原件校正；图片显示原页。
+原PDF、99张分页图、逐页文字及来源哈希在 `frontend/pages/study-panel/materials/`。作业字体映射会造成中文提取乱码，本包文字、公式、图1与提交约束已对照原件校正；图片显示原页。
 
-`study/case-plan.cjs` 定义模拟计划和验证；`case-actions.cjs` 处理候选及用户操作；`engine.cjs` 管理模块、书签、轮次、回顾；`renderer/study/cases.js` 展示流程。真实API框架仍保留，生产host明确设置 `networkEnabled:false`。
+`backend/services/learning/utils/case-plan.cjs` 定义模拟计划和验证；`case-actions.cjs` 处理候选及用户操作；`engine.cjs` 管理模块、书签、轮次、回顾；`frontend/pages/study-panel/sections/cases/cases.js` 展示流程。真实API框架仍保留，生产host明确设置 `networkEnabled:false`。
 
 运行 `npm run test:study` 做行为回归，或 `npm run test:cases` 检查两个案例。未来恢复真实模型时，需要将其输出接入相同结构并重新验证引用、响应质量与用户确认流程。当前模拟不代表真实模型效果，也不是学习成效研究。

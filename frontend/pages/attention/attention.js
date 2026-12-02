@@ -1,0 +1,297 @@
+'use strict';
+
+const M = AttentionSession;
+const bridge = window.traceattention;
+if (typeof bridge?.openStudy === 'function') document.querySelector('[data-action="study"]').hidden = false;
+const view = document.querySelector('#view');
+const notice = document.querySelector('#notice');
+const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const E = escapeHTML;
+const button = (action, label, primary = false) => `<button type="button" data-action="${action}" class="${primary ? 'primary' : ''}">${label}</button>`;
+const field = (id, label, value = '', multi = false) => `<label>${label}${multi ? `<textarea id="${id}">${E(value)}</textarea>` : `<input id="${id}" value="${E(value)}">`}</label>`;
+const val = id => document.getElementById(id)?.value ?? '';
+const hero = (section, title, note = '') => `<div class="hero"><span class="eyebrow">${section}</span><h1>${E(title)}</h1><p class="muted">${E(note)}</p></div>`;
+const card = (title, body) => `<section class="card"><h2>${title}</h2>${body}</section>`;
+let saved;
+try { saved = M.read(localStorage); } catch { saved = {anchor:null,reports:[]}; notice.textContent = '无法读取本机记录。'; }
+let screen = 'inbox', session = null, draft = null, interval = 0, due = 0, sampling = false;
+let epoch = 0, pending = false, last = null, statusText = '关闭', previousExternal = null, switchSeen = false;
+let reminder=null, candidate=null, cooldown=0, lastRead=0, readingKind='', petStatus='', requesting=false;
+let hostTickEnabled=null;
+const detectionLabels = {idle:'等待任务',off:'检测关闭',waiting:'等待读取',sampling:'检测中',denied:'未获授权',unavailable:'检测不可用',paused:'已暂停'};
+function detectionState() {
+  return session && screen!=='work' ? 'paused' : !session && saved.anchor ? 'paused'
+    : !session ? 'idle' : requesting ? 'waiting' : sampling ? (lastRead?'sampling':'waiting')
+    : statusText.includes('权限未授予')?'denied': /无法采样|不可用/.test(statusText)?'unavailable':'off';
+}
+function syncPet() {
+  const needsTick=Boolean(session && screen==='work' && (sampling || due));
+  if(needsTick!==hostTickEnabled){
+    hostTickEnabled=needsTick;
+    Promise.resolve(bridge?.setTickEnabled?.(needsTick)).catch(()=>{hostTickEnabled=null;});
+  }
+  const state = detectionState();
+  const payload={state,reminder:Boolean(reminder),label:reminder?'待检查':detectionLabels[state]};
+  const key=JSON.stringify(payload);
+  if(key!==petStatus) {petStatus=key;Promise.resolve(bridge?.publishStatus?.(payload)).catch(()=>{petStatus='';});}
+}
+function scheduleControls(minutes, sustained) {
+  return `<label>定时提醒<select id="frequency">${[0,1,5,15,30].map(n=>`<option value="${n}" ${n===minutes?'selected':''}>${n?'每 '+n+' 分钟':'仅手动'}</option>`).join('')}</select></label>
+    <label class="check"><input id="sustained" type="checkbox" ${sustained?'checked':''}>检测开启时，切换后停留 1 分钟提醒</label>`;
+}
+function issueReminder(reason) {
+  if(reminder || !session || screen!=='work')return;
+  reminder=reason;M.recordReminder(session,reason);due=0;candidate=null;
+  syncPet();refreshSummary();
+  const banner=document.getElementById('pending-check');
+  if(banner)banner.hidden=false;
+}
+function refreshSummary() {
+  const el=document.getElementById('live-summary');
+  if(!el || !session)return;
+  const state = detectionState();
+  const time = date => new Date(date).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
+  const next = reminder ? '有待检查提醒' : due ? '下次 ' + time(due) + ' 提醒' : '仅手动检查';
+  const recent = lastRead ? time(lastRead) + ' · ' + readingKind : '尚无读数';
+  el.innerHTML = `<span class="status-row"><strong class="detector" data-state="${state}">${detectionLabels[state]}</strong><span>${next}</span></span><small>最近读取 · ${E(recent)}（${session.activity.valid}/${session.activity.attempts} 次有效）</small>`;
+}
+let recallDraft = '', reveal = false, lastPoll = 0;
+function store(change) { saved = M.write(localStorage, change); }
+function goto(next) { candidate=null; screen = next; if(next==='work') workPage='current'; epoch++; notice.textContent = ''; due = next === 'work' && interval ? Date.now()+interval*60000 : 0; render(); syncPet(); }
+function resetLive() { sampling = false; reminder=null; candidate=null; cooldown=0;lastRead=0;readingKind='';requesting=false;epoch++; previousExternal = null; switchSeen = false; last = null; statusText = '关闭'; interval = 0; due = 0; lastPoll = 0; }
+function reminderHistory(record) {
+  const entries=record.reminderLog || [];
+  const time=t=>new Date(t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  return entries.length ? '<ol class="reminder-log">'+entries.map(entry=>
+    `<li>${time(entry.triggeredAt)} · ${entry.reason==='timed'?'定时提醒':'持续切换线索'}<br><small>${entry.answeredAt==null?'未回应':time(entry.answeredAt)+' · '+E(entry.response || '已处理')}</small></li>`
+  ).join('')+'</ol>' : '<p>暂无逐条提醒记录。</p>';
+}
+function evidence(record) {
+  const a=record.activity;
+  return (a ? `<p>实际采样 · ${a.valid} 次取得读数 / ${a.attempts} 次尝试，外部窗口切换 ${a.switches} 次，工作台读数 ${a.workbench} 次。</p>` : '')+
+    `<p>提醒 · 定时 ${record.reminders?.timed||0} 次，持续活动 ${record.reminders?.activity||0} 次，已回应 ${record.reminders?.answered||0} 次。</p><details><summary>提醒记录</summary>${reminderHistory(record)}</details><p>剩余步骤 · ${E(record.queue?.join(' → ') || '无')}</p><p>已跳过 · ${E(record.skipped?.join('、') || '无')}</p><p>自选保存的检查 · ${E(record.checks?.join('、') || '无')}</p><p>成功线索 · ${E(record.success || '未填写')}</p><p>暂存旁支 · ${E(record.branches?.join('、') || '无')}</p>`;
+}
+let workPage='current', skipCount=0, beforeFinish=null;
+function mini(title, body, kicker='') {
+  return (kicker ? '<small class="kicker">'+E(kicker)+'</small>' : '')+'<h1>'+E(title)+'</h1>'+body;
+}
+const buttons=(...children)=>'<div class="actions">'+children.join('')+'</div>';
+function render() {
+  view.scrollTop=0; syncPet();
+  if (screen === 'inbox') {
+    view.innerHTML=mini('现在想做什么？',field('raw','写下任务或想法，每行一件','',true)+
+      buttons(button('plan','下一步',true),saved.anchor?button('load','续接上次'):'',button('reports','本机报告')));
+  } else if (screen === 'reports') {
+    view.innerHTML=mini('本机报告',button('home','‹ 返回')+(saved.reports.map(r=>`<details><summary>${E(r.goal)} · ${E(new Date(r.saved).toLocaleDateString())}</summary><p>${E(r.mode)} · ${E(r.progress || '未填写进展')}</p><p>已完成 · ${E(r.completed?.join("、") || "未标记")}</p><p>自由回忆 · ${E(r.recall || "未保存")}</p><p>自述活动线索 · ${E(r.corrections?.join("、") || "未添加")}</p>${evidence(r)}<p>${E(r.notes)}</p></details>`).join('') || '<p>还没有保存的回顾。</p>'));
+  } else if (screen==='groups') {
+    view.innerHTML=mini('怎样整理这些条目？',buttons(button('suggest','建议分组'),button('reject','手动重置'))+
+      draft.items.map((x,i)=>`<div class="row"><span>${E(x.raw)}</span><select aria-label="第 ${i+1} 项分组" data-group="${i}">${M.groups.map(g=>`<option ${x.group===g?'selected':''}>${g}</option>`).join('')}</select></div>`).join('')+button('choose-mode','继续',true));
+  } else if (screen==='mode') {
+    view.innerHTML=mini('这次要怎样工作？',Object.entries(M.modes).map(([key,m])=>`<button class="mode" data-mode="${key}" aria-pressed="${draft.mode===key}">${m.name}<small>${E(m.note)}</small></button>`).join(''));
+  } else if (screen==='goal') {
+    view.innerHTML=mini('这次想做到什么？',field('goal','本轮目标',draft.goal)+buttons(button('choose-step','下一步',true),button('choose-mode','‹ 换模式')),M.modes[draft.mode].name);
+  } else if (screen==='plan') {
+    view.innerHTML=mini('从哪一小步开始？',field('step',M.modes[draft.mode].step,draft.step)+'<details><summary>安排后续步骤</summary>'+field('queue','每行一步，之后可调整',(draft.queue||[]).join('\n'),true)+'</details><details><summary>添加成功线索</summary>'+field('success','怎样算完成？',draft.success)+'</details>'+buttons(button(session?'start':'setup',session?'应用修改':'下一步',true),button('choose-goal','‹ 返回')));
+  } else if(screen==='setup') {
+    view.innerHTML=mini('这一轮怎样提醒？','<label class="check"><input id="enable-sampling" type="checkbox">授权读取前台应用及窗口标题</label>'+scheduleControls(0,false)+
+      '<details><summary>读取与保存规则</summary><p>执行期间约每 10 秒读取。窗口标题仅暂留内存；只有保存返回点或报告时，才写入统计及你选择保留的自述。</p></details>'+buttons(button('start','开始执行',true),button('return-plan','‹ 返回')));
+  } else if (screen === 'work') {
+    const more=button('work-menu','更多操作');
+    const back=button('work-current','‹ 当前一步');
+    if(workPage==='current'){
+      view.innerHTML=mini(session.goal,`<section class="focus"><small>第 ${session.completed.length+session.skipped.length+1} / ${session.completed.length+session.skipped.length+1+session.queue.length} 步</small><h2>${E(session.step)}</h2>${session.queue[0]?'<small class="preview">接下来 · '+E(session.queue[0])+'</small>':''}${session.success?'<small>成功线索 · '+E(session.success)+'</small>':''}</section><p id="live-summary"></p>`+buttons(button('sampling',sampling?'关闭采样':'启用检测'),button('complete','完成这步',true),button('check','检查'),more),M.modes[session.mode].name);refreshSummary();
+    } else if(workPage==='menu'){
+      view.innerHTML=mini('接下来要做什么？',buttons(button('work-branches','暂存旁支'),button('work-samples','活动线索'),button('work-timer','定时检查'),button('work-history','提醒记录'),session.mode==='recall'?button('recall','自由回忆'):session.mode==='deliver'?button('work-progress','交付进展'):'',button('edit','修改目标'),button('pause','休息 / 切换'),button('end','结束回顾'),back));
+    } else if(workPage==='branches'){
+      view.innerHTML=mini('暂存旁支',field('branch','想到什么？')+buttons(button('park','暂存',true),back)+session.branches.map((b,i)=>`<div class="row"><span>${E(b)}</span><button data-branch="${i}">取回</button></div>`).join(''));
+    } else if(workPage==='history'){
+      view.innerHTML=mini('本轮提醒记录',back+reminderHistory(session));
+    } else if(workPage==='timer'){
+      view.innerHTML=mini('多久检查一次？',scheduleControls(interval,session.settings.sustained)+back);
+    } else if(workPage==='progress'){
+      view.innerHTML=mini('交付进展',field('progress','目前已产出什么？',session.progress)+buttons(button('progress','更新进展',true),back));
+    } else if(workPage==='samples'){
+      view.innerHTML=mini('本机活动线索',buttons(button('sampling',sampling?'关闭采样':'启用本机采样',true),back)+'<p>约每 10 秒读取前台应用和窗口标题。</p><div id="samples"></div>');renderSamples();
+    }
+  } else if (screen === 'check' || screen === 'help') {
+    view.innerHTML = hero('注意力检查',screen==='help'?'把下一步变小一点':reminder==='activity'?'切换后停留了一会儿，仍与目标有关吗？':'现在的活动和目标有什么关系？',session.step)+card(screen==='help'?'可编辑建议':'由你决定',
+      screen==='help' ? field('suggestion','试试这个起点','先花两分钟开始：'+session.step)+button('apply-help','采用这一步',true)+button('back','拒绝 / 稍后') :
+      '<label class="check"><input type="checkbox" id="keep-check">把这次回应加入本轮回顾</label><div class="actions">'+button('continuing',reminder==='activity'?'相关，继续':'还在做',true)+(reminder==='activity'?button('refocus','我想回到任务'):'')+button('help','需要帮助')+button('pause','休息或切换')+button('back','跳过')+button('later','稍后提醒')+'</div>');
+  } else if (screen === 'pause' || screen === 'anchor') {
+    const held=screen==='anchor';
+    view.innerHTML=hero('返回锚点',held?'上次留在这里':'留一条回来的路',session.goal)+card(M.modes[session.mode].name,
+      field('previous','离开前做到哪里？',session.previous || session.completed.at(-1) || '')+field('next','回来后的第一步',session.step)+
+      '<p>暂存旁支 · '+E(session.branches.join('、') || '暂无')+'</p><div class="actions">'+(held?button('resume','继续这一步',true)+button('defer','稍后再说')+button('delete-anchor','删除返回点'):button('save-anchor','保存并休息',true)+button('back','继续工作'))+'</div>');
+  } else if (screen === 'recall') {
+    view.innerHTML=hero('学习回忆','先说说你记得什么',session.goal)+card('自己的解释',field('answer','自由回忆',recallDraft,true)+
+      (reveal?'<p class="note">材料线索 · '+E(session.clue || session.success || session.step)+'</p>':button('reveal','查看本轮线索'))+
+      '<div class="actions">'+button('save-recall','保留这段回忆',true)+button('back','跳过，不保存')+'</div>');
+  } else if (screen === 'complete') {
+    view.innerHTML=hero('推进一步','接下来做什么？',session.step)+card('记录完成',field('next','下一步，可编辑',session.queue[skipCount]||'')+(skipCount<session.queue.length?button('skip-queued','跳过这个后续步骤'):'')+button('next','完成并继续',true)+button('finish-step','完成并结束')+button('back','返回'));
+  } else if (screen === 'end') {
+    view.innerHTML=hero('本轮回顾',session.goal)+card('回顾草稿',`<details><summary>查看本轮记录</summary><p>任务模式 · ${M.modes[session.mode].name}</p>${evidence(session)}<p>已完成 · ${E(session.completed.join('、') || '尚未标记')}</p><p>交付进展 · ${E(session.progress || '未填写')}</p><p>自由回忆 · ${E(session.recall || '未保存')}</p><p>自述活动线索 · ${E(session.corrections.join('、') || '未添加')}</p></details>`+field('notes','想留下的回顾（可选）','',true)+'<div class="actions">'+button('save-report','保存到本机',true)+button('skip-report','跳过保存并结束')+button('back','继续工作')+'</div>');
+  }
+  if(screen==='work'){
+    view.insertAdjacentHTML('afterbegin',`<button id="pending-check" data-action="check" ${reminder?'':'hidden'}>小猫提醒 · 现在核对</button>`);
+  }
+}
+
+function renderSamples() {
+  const box = document.getElementById('samples');
+  if (!box) return;
+  const current = document.getElementById('correction');
+  const editing = current && (current === document.activeElement || current.value);
+  if (editing) return;
+  box.innerHTML = `<p>采样状态 · ${E(statusText)}</p><p><span class="numbers">${session.activity.valid}</span> 次有效 / ${session.activity.attempts} 次尝试</p><p>外部窗口切换 ${session.activity.switches} 次 · 工作台读数 ${session.activity.workbench} 次</p><small>仅统计观察到的窗口变化。是否与目标有关，由你说明。</small>${switchSeen?'<p class="note">检测到外部窗口切换，等待你确认用途。</p>':''}`+
+    (last ? `<p class="note">${E(last.app || '未知应用')}<br>${E(last.title || '无窗口标题')}</p>${field('correction','我对这项活动的说明')}${button('correct','保存我的说明')}` : '');
+}
+async function poll() {
+  if (pending || !M.sampleAllowed(session,screen,sampling)) return;
+  const ticket = epoch;
+  pending = true; session.activity.attempts++; lastPoll = Date.now();
+  try {
+    const result = await bridge.sample();
+    if (epoch !== ticket) return;
+    if (result?.status === 'ok') {
+      const observed=M.observe(session.activity,previousExternal,result,document.hasFocus());
+      previousExternal=observed.previous;
+      if(observed.kind!=='empty'){
+        lastRead=Date.now();readingKind=observed.kind==='workbench'?'工作台':observed.previous.app;
+      }
+      candidate=session.settings.sustained?M.sustainedCandidate(candidate,observed.kind,Date.now()):null;
+      if(candidate?.ready && Date.now()>=cooldown)issueReminder('activity');
+      if (observed.kind==='switch') switchSeen=true;
+      if (observed.kind==='external' || observed.kind==='switch') last=observed.previous;
+      statusText=observed.kind==='workbench'?'当前为工作台，已排除':observed.kind==='empty'?'未取得应用名称':'正在采样';
+    } else {
+      sampling = false; statusText=result?.status==='denied'?'权限未授予':'当前系统无法采样'; render();
+    }
+  } catch {
+    if (epoch===ticket) {sampling=false; statusText='采样暂不可用';render();}
+  } finally {pending=false;renderSamples();refreshSummary();syncPet();}
+}
+function capturePlan() {
+  if(document.getElementById('queue')) draft.queue=val('queue').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  for(const key of ['goal','step','success']) if(document.getElementById(key)) draft[key]=val(key);
+}
+function finish(save) {
+  const change={};
+  if (saved.anchor?.started===session.started) change.anchor=null;
+  if (save) change.reports=[M.report(session,val('notes')),...saved.reports];
+  if (Object.keys(change).length) store(change);
+  session=null; beforeFinish=null; resetLive(); goto('inbox');
+}
+document.addEventListener('change',event=>{
+  if (event.target.dataset.group!==undefined) draft.items[Number(event.target.dataset.group)].group=event.target.value;
+  if(screen!=='work')return;
+  if(event.target.id==='sustained'){session.settings.sustained=event.target.checked;candidate=null;}
+  if (event.target.id==='frequency') {interval=Number(event.target.value); session.settings.minutes=interval; due=interval?Date.now()+interval*60000:0;syncPet();}
+});
+document.addEventListener('click',async event=>{
+  const target=event.target.closest('button');
+  if (!target) return;
+  notice.textContent='';
+  try {
+    if (target.dataset.mode) {capturePlan();draft.mode=target.dataset.mode;goto('goal');return;}
+    if (target.dataset.branch!==undefined) {
+      const [next]=session.branches.splice(Number(target.dataset.branch),1);
+      session.branches.push(session.step);session.previous=session.step;session.step=next;render();return;
+    }
+    if (screen==='check') {
+      const response={continuing:reminder==='activity'?'相关，继续':'还在做',refocus:'我想回到任务',help:'需要帮助',pause:'休息或切换',back:'跳过',later:'稍后提醒'}[target.dataset.action];
+      if(response){
+        if(document.getElementById('keep-check')?.checked)session.checks.push(response);
+        if(reminder){M.answerReminder(session,response,Boolean(document.getElementById('keep-check')?.checked));reminder=null;cooldown=Date.now()+300000;}
+      }
+    }
+    if(target.dataset.action?.startsWith('work-')) {workPage=target.dataset.action.slice(5);render();return;}
+    switch(target.dataset.action) {
+      case 'home':goto('inbox');break;
+      case 'reports':goto(target.dataset.action);break;
+      case 'choose-mode':capturePlan();goto('mode');break;
+      case 'choose-goal':capturePlan();goto('goal');break;
+      case 'choose-step':capturePlan();if(!draft.goal.trim())throw Error('请填写本轮目标。');goto('plan');break;
+      case 'study': if (!bridge?.openStudy) throw Error('请在桌面应用中打开学习面板。'); await bridge.openStudy(); break;
+      case 'plan':
+        draft={mode:'explore',goal:'',step:'',success:'',items:M.entries(val('raw'))};
+        draft.goal=draft.items[0]?.raw || '';
+        goto(draft.items.length>1 ? 'groups':'mode'); break;
+      case 'edit': draft={...session,items:session.items.map(x=>({...x}))};goto('mode');break;
+      case 'suggest':case 'reject': {
+        capturePlan();const suggested=M.suggest(draft.items);
+        draft.items.forEach((item,i)=>item.group=target.dataset.action==='suggest'?suggested[i]:'待整理');render();break;
+      }
+      case 'return-plan':goto('plan');break;
+      case 'setup':capturePlan();M.start(draft);goto('setup');break;
+      case 'start': {
+        const wantsSampling=Boolean(document.getElementById('enable-sampling')?.checked);
+        const minutes=Number(val('frequency')), sustained=Boolean(document.getElementById('sustained')?.checked);
+        capturePlan();const confirmed=M.start(draft);
+        if (session) {
+          const newBranches=confirmed.branches.filter(x=>!session.items.some(i=>i.group==='旁支'&&i.raw===x));
+          Object.assign(session,{mode:confirmed.mode,goal:confirmed.goal,step:confirmed.step,success:confirmed.success,items:confirmed.items,queue:confirmed.queue});
+          session.branches.push(...newBranches);
+        } else {resetLive();session=confirmed;interval=minutes;session.settings={minutes,sustained};}
+        goto('work');if(wantsSampling)document.querySelector('[data-action="sampling"]').click();break;
+      }
+      case 'sampling': {
+        if(requesting)break;
+        if (sampling) {sampling=false;candidate=null;epoch++;previousExternal=null;last=null;switchSeen=false;statusText='关闭';render();break;}
+        if (!bridge?.requestPermission || !bridge?.sample) {statusText='当前环境无法采样';render();break;}
+        const ticket=epoch;target.disabled=true;requesting=true;statusText='等待授权';refreshSummary();syncPet();
+        try {
+          const {status}=await bridge.requestPermission();
+          if (ticket!==epoch || screen!=='work') break;
+          if(['ok','granted','authorized'].includes(status)){lastRead=0;readingKind='';}
+          sampling=['ok','granted','authorized'].includes(status);
+          statusText=sampling?'等待首次采样':status==='denied'?'权限未授予':'当前系统无法采样';
+          requesting=false;render();if (sampling) await poll();
+        } catch {if(ticket===epoch){sampling=false;statusText='检测不可用';render();}} finally {requesting=false;target.disabled=false;syncPet();refreshSummary();}
+        break;
+      }
+      case 'correct': if (val('correction').trim()) {session.corrections.push(val('correction').trim());switchSeen=false;render();notice.textContent='已添加你的说明，回顾时可选择保存。';}break;
+      case 'progress':session.progress=val('progress').trim();notice.textContent='已更新本轮交付进展。';break;
+      case 'park':if (val('branch').trim()) {session.branches.push(val('branch').trim());render();}break;
+      case 'recall':recallDraft=session.recall;reveal=false;goto('recall');break;
+      case 'reveal':recallDraft=val('answer');reveal=true;render();break;
+      case 'save-recall':session.recall=val('answer');goto('work');break;
+      case 'complete':skipCount=0;goto('complete');break;
+      case 'skip-queued':skipCount=Math.min(skipCount+1,session.queue.length);render();break;
+      case 'check': case 'help': case 'end': case 'pause':goto(target.dataset.action);break;
+      case 'next':case 'finish-step':{
+        const next=val('next').trim();
+        if (!next && target.dataset.action==='next') throw Error('请先写下下一步。');
+        const ending=target.dataset.action==='finish-step';
+        beforeFinish=ending?session:null;
+        session=M.completeStep(session,ending?'':next,skipCount);
+        goto(target.dataset.action==='next'?'work':'end');break;
+      }
+      case 'apply-help':if (val('suggestion').trim()) {session.step=val('suggestion').trim();goto('work');}break;
+      case 'refocus':case 'continuing':case 'back':
+        if(screen==='end' && beforeFinish){session=beforeFinish;beforeFinish=null;}
+        goto('work');break;
+      case 'later':goto('work');due=Date.now()+5*60000;syncPet();refreshSummary();notice.textContent='5 分钟后再次检查。';break;
+      case 'save-anchor': {
+        if (saved.anchor && saved.anchor.started!==session.started && !window.confirm('替换上一次保存的返回点？')) break;
+        store({anchor:M.anchor(session,val('previous'),val('next'))});session=null;resetLive();goto('inbox');break;
+      }
+      case 'load':session=M.restore(saved.anchor);resetLive();goto('anchor');break;
+      case 'resume':session=M.anchor(session,val('previous'),val('next'));store({anchor:session});interval=session.settings.minutes;
+        {const latest=session.reminderLog.at(-1);reminder=latest?.answeredAt===null?latest.reason:null;}
+        goto('work');break;
+      case 'defer':store({anchor:M.anchor(session,val('previous'),val('next'))});session=null;goto('inbox');break;
+      case 'delete-anchor':if (window.confirm('删除这个返回点和其中的暂存项？')) {store({anchor:null});session=null;goto('inbox');}break;
+      case 'save-report':finish(true);break;
+      case 'skip-report':finish(false);break;
+    }
+  } catch (error) {notice.textContent=error.message || '操作未完成，请重试。';}
+});
+function tick(){
+  if (screen!=='work') return;
+  if (!reminder && due && Date.now()>=due) issueReminder('timed');
+  if (Date.now()-lastPoll>=10000) void poll();
+}
+setInterval(tick,1000);
+bridge?.onTick?.(tick);
+bridge?.onOpenReminder?.(()=>{if(reminder && screen==='work')goto('check');});
+render();

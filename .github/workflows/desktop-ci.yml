@@ -1,0 +1,79 @@
+name: Desktop CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      # Use the official registry with the tarball paths and integrity hashes from the lockfile.
+      npm_config_registry: https://registry.npmjs.org/
+      npm_config_replace_registry_host: registry.npmmirror.com
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run all Node tests
+        run: npm test
+      - name: Exercise the Electron task and hidden reminder
+        run: node scripts/verify-electron.cjs
+
+      - name: Build and verify both macOS hosts
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          npm run build:mac
+          npm run build:electron:mac
+          arch_dir=mac
+          if [[ "$(node -p 'process.arch')" == arm64 ]]; then arch_dir=mac-arm64; fi
+          mkdir -p ci-artifacts
+          for entry in "native:dist" "electron:dist/$arch_dir"; do
+            name="${entry%%:*}"
+            bundle="${entry#*:}/traceattention.app"
+            test -x "$bundle/Contents/MacOS/traceattention"
+            codesign --verify --deep --strict "$bundle"
+            ditto -c -k --keepParent "$bundle" "ci-artifacts/traceattention-$name.zip"
+          done
+
+      - name: Build and verify the Windows x64 app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run build:all -- --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bundle = 'dist/win-unpacked'
+          $exe = Get-Item "$bundle/traceattention.exe" -ErrorAction Stop
+          $stream = $exe.OpenRead()
+          try {
+            if ($stream.ReadByte() -ne 0x4D -or $stream.ReadByte() -ne 0x5A) { throw 'Invalid Windows executable' }
+          } finally { $stream.Dispose() }
+          if (!(Test-Path "$bundle/resources/app.asar" -PathType Leaf)) { throw 'Missing application archive' }
+          New-Item -ItemType Directory -Path ci-artifacts -Force | Out-Null
+          Compress-Archive -Path $bundle -DestinationPath ci-artifacts/traceattention-win-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: traceattention-${{ matrix.os }}
+          path: ci-artifacts/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

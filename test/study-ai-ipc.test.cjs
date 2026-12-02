@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {bindAIIPC}=require('../study/ai-ipc.cjs');
+const {bindAIIPC}=require('../backend/services/assistant/routes/ai-ipc.cjs');
 test('AI 桥只允许学习面板，过程线索由主进程筛选，不接受其他任务/隐藏/伪造内容',async()=>{
  const handlers=new Map();let sent,cancelled=0;
  const state={activeTaskId:'t',tasks:[{id:'t',title:'TCP',currentStepId:'s',steps:[{id:'s',text:'画图'}]}],events:[{id:'good',taskId:'t',observation:'切到练习',source:'simulation'},{id:'hidden',taskId:'t',hidden:true,observation:'private'},{id:'other',taskId:'other',observation:'other private'}]};

@@ -259,22 +259,22 @@ flowchart LR
 |---|---|---|
 | `domain/study-state.js` | 纯状态转换、合法动作、版本与业务不变量 | A |
 | `data/session-repository.js` | 使用现有存储依赖读写独立会话、列举、删除和容量限制 | A |
-| `services/study-service.js` | 串行命令、持久化成功后提交状态、事件广播 | A |
-| `services/reminder-service.js` | 到期时间、稍后、冷却、忽略和会话结束清理 | A |
-| `services/study-ai-service.js` | 统一预设反馈与可选模型；请求编号和失败回退 | B |
+| `backend/services/study-service.js` | 串行命令、持久化成功后提交状态、事件广播 | A |
+| `backend/services/reminder-service.js` | 到期时间、稍后、冷却、忽略和会话结束清理 | A |
+| `backend/services/study-ai-service.js` | 统一预设反馈与可选模型；请求编号和失败回退 | B |
 | `ipc/study-ipc.js` | 限定调用方、校验命令、导出与错误映射 | A |
-| `renderer/study-panel.js`、`renderer/study-panel.css` | 学习卡、检查点、回顾表单、草稿和错误反馈 | B；C 提供线框 |
+| `frontend/study-panel.js`、`frontend/study-panel.css` | 学习卡、检查点、回顾表单、草稿和错误反馈 | B；C 提供线框 |
 | `config/demo-scenarios.json` | 两个主任务与误判纠正、链接失效、保存失败的预置内容 | B；C 整理文案 |
 | `tests/study-state.test.js`、`tests/study-service.test.js` | 状态和存储失败/并发等关键行为测试 | A/B |
 | `assets/studypet/` | C 的原创形象与少量状态素材 | C |
 
 修改现有文件的范围：
 
-- [main.js](../main.js)：在 `app.whenReady()` 中组装服务、注册学习 IPC、绑定窗口就绪后的路由、退出时停定时器。保留已有窗口工厂。
+- [main.js](../backend/services/system/api/main.js)：在 `app.whenReady()` 中组装服务、注册学习 IPC、绑定窗口就绪后的路由、退出时停定时器。保留已有窗口工厂。
 - [preload.js](../preload.js)：增加 `studyGet/studyDispatch/studyList/studyExport/studyDelete/onStudyChanged`，订阅返回取消函数；页面销毁时解除监听。
-- [chat.html](../renderer/chat.html)：增加学习视图和导航，加载独立脚本；原有聊天输入不承担学习状态的存储职责。
-- [pet.html](../renderer/pet.html)：显示目标摘要、辅助关闭状态和待回应提示；点击打开学习视图；解决点击与拖动冲突。
-- [settings.html](../renderer/settings.html) 与 [settings.js](../renderer/settings.js)：增加辅助偏好、数据查看/清理入口、演示模式标识。
+- [chat.html](../frontend/pages/chat/chat.html)：增加学习视图和导航，加载独立脚本；原有聊天输入不承担学习状态的存储职责。
+- [pet.html](../frontend/pages/classic-pet/pet.html)：显示目标摘要、辅助关闭状态和待回应提示；点击打开学习视图；解决点击与拖动冲突。
+- [settings.html](../frontend/pages/settings/settings.html) 与 [settings.js](../frontend/pages/settings/settings.js)：增加辅助偏好、数据查看/清理入口、演示模式标识。
 - [package.json](../package.json)：把新增目录和 `config/**/*` 加入打包正向清单；测试采用 Node 内置测试运行器即可。
 
 ## 8 对象模型与数据设计

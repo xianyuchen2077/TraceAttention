@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {createStudyEngine}=require('../study/engine.cjs');
-const {catalog}=require('../study/case-plan.cjs');
+const {createStudyEngine}=require('../backend/services/learning/api/engine.cjs');
+const {catalog}=require('../backend/services/learning/utils/case-plan.cjs');
 const moduleFor={hci:'hta',control:'requirements'};
 async function setup(options={}){const e=createStudyEngine(options);await e.init();return e;}
 async function walkCase(e,key){

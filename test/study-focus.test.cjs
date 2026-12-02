@@ -1,8 +1,8 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {classify,createRules,defaultRules}=require('../study/focus-rules.cjs');
-const {createFocusWatch}=require('../study/focus-watch.cjs');
-const {createStudyEngine}=require('../study/engine.cjs');
+const {classify,createRules,defaultRules}=require('../backend/services/focus/utils/focus-rules.cjs');
+const {createFocusWatch}=require('../backend/services/focus/api/focus-watch.cjs');
+const {createStudyEngine}=require('../backend/services/learning/api/engine.cjs');
 
 async function setup(seed) {
   let stored=seed?structuredClone(seed):null;

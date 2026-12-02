@@ -15,8 +15,8 @@ app.on('browser-window-created', (_event, win) => {
   win.setSkipTaskbar(true);
 });
 
-require('../../main.js');
+require('../../backend/services/system/api/main.js');
 global.__studyPetProbe = {
-  store: require('../../store.js'),
-  api: require('../../api-service.js'),
+  store: require('../../backend/services/system/tables/store.js'),
+  api: require('../../backend/services/assistant/api/api-service.js'),
 };

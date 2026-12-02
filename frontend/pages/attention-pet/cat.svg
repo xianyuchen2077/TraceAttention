@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 154">
+<style>
+.tail{transform-origin:103px 124px;animation:swish 3.3s ease-in-out infinite alternate}
+.eyes{transform-origin:75px 64px;animation:blink 5.4s linear infinite}
+@keyframes swish{from{transform:rotate(-4deg)}to{transform:rotate(7deg)}}
+@keyframes blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.09)}}
+@media(prefers-reduced-motion:reduce){.tail,.eyes{animation:none}}
+</style>
+<ellipse cx="81" cy="141" rx="48" ry="5" fill="#3c3030" opacity=".15"/>
+<g stroke="#38383d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+<g class="tail"><path d="M100 124Q124 135 125 113Q123 91 138 87Q152 84 150 96Q149 102 143 105Q138 110 140 120Q139 146 104 139Z" fill="#c47746"/><path d="M133 94Q139 93 145 101M126 110Q131 107 139 110" fill="none" stroke="#794d39" stroke-width="4"/></g>
+<path d="M49 83Q39 96 39 113Q30 125 34 134Q36 141 50 140L99 141Q117 142 119 130Q122 109 102 87Z" fill="#c88250"/>
+<path d="M57 89Q50 99 56 108Q60 116 57 132Q65 140 82 137Q78 120 92 104L94 89" fill="#f9e7cd" stroke="none"/>
+<path d="M46 109Q46 123 48 130Q40 133 44 139Q49 144 63 140Q66 137 64 133M91 109Q87 119 89 131Q81 133 84 139Q89 143 104 140" fill="#f5d7b5"/>
+<path d="M36 41Q29 22 33 10Q42 9 58 26Q77 18 91 24Q105 8 116 7Q123 17 115 42Q127 57 119 75Q110 95 80 97Q50 100 33 83Q15 64 36 41Z" fill="#e3a374"/>
+<path d="M37 17L40 36L51 29Z M111 15L99 28L112 34Z" fill="#ba7872" stroke="none"/>
+<path d="M56 26Q57 37 64 43L62 25M69 23Q70 37 76 40L78 23M85 24L84 38Q90 34 94 25" fill="#a86742" stroke="none"/>
+<path d="M26 59L40 61L27 65M28 69L42 69L32 75M120 54L106 60L121 60M120 65L106 69L118 71" fill="#a86742" stroke="none"/>
+<path d="M43 78Q45 66 60 68Q69 71 73 71Q88 64 99 69Q113 75 102 85Q88 97 68 93Q49 92 43 78Z" fill="#ffecd4" stroke="none"/>
+<g class="eyes" fill="#38383d" stroke="none"><ellipse cx="53" cy="63" rx="4.6" ry="6.4"/><ellipse cx="94" cy="61" rx="4.6" ry="6.4"/><g fill="white"><circle cx="54" cy="61" r="1.5"/><circle cx="95" cy="59" r="1.5"/></g></g>
+<path d="M68 72Q74 69 79 71L74 76Z" fill="#b57570" stroke-width="1.6"/><path d="M74 76Q73 82 67 80M74 76Q76 81 81 78M44 75L19 70M44 80L18 83M104 74L130 68M105 78L132 80" fill="none" stroke-width="1.6"/>
+<path d="M46 90Q70 101 102 88L98 95Q73 107 49 97Z" fill="#537e76"/><circle cx="76" cy="101" r="4.6" fill="#f1c575" stroke-width="1.6"/>
+</g></svg>

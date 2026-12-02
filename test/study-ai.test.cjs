@@ -1,9 +1,10 @@
+const {buildMessages}=require('../backend/services/assistant/utils/buildMessages.cjs');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const http=require('node:http');
-const {normalizeInput,validateResult,buildMessages}=require('../study/ai-contract.cjs');
-const {createAISettings}=require('../study/ai-settings.cjs');
-const {createAIService}=require('../study/ai-service.cjs');
+const {normalizeInput,validateResult}=require('../backend/services/assistant/objects/ai-contract.cjs');
+const {createAISettings}=require('../backend/services/assistant/tables/ai-settings.cjs');
+const {createAIService}=require('../backend/services/assistant/api/ai-service.cjs');
 
 const plan={goal:'解释 TCP 三次握手的目的',why:'先建立连接过程的心智模型',successCheck:'不看图，说明每次握手确认了什么',steps:[{action:'画出客户端和服务器两列',check:'能标出双方初始状态'},{action:'标出 SYN 与 ACK',check:'说明对应的确认关系'}]};
 const review={summary:'我能画出三次消息，但解释第三次的作用还不流畅',uncertainty:'第三次握手的作用',nextStep:'用丢失第三次消息的情形解释',question:'服务器收到第二次消息就能确认双方都准备好了吗？',adjustment:'先口头解释，再对照教材修正'};

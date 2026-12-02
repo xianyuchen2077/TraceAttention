@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <title>traceattention · 学习面板</title>
+  <link rel="stylesheet" href="panel.css">
+  <link rel="stylesheet" href="sections/os-material/os-material.css">
+  <link rel="stylesheet" href="sections/ai-assist/ai-assist.css">
+  <link rel="stylesheet" href="sections/cases/cases.css">
+  <link rel="stylesheet" href="theme.css?v=3">
+  <script src="../../components/art.js" defer></script>
+  <script src="sections/os-material/os-material.js" defer></script>
+  <script src="../../api/assistant/GetAISettingsMessage.js" defer></script>
+  <script src="../../api/assistant/SaveAISettingsMessage.js" defer></script>
+  <script src="../../api/assistant/CancelAIMessage.js" defer></script>
+  <script src="../../api/assistant/RequestAIMessage.js" defer></script>
+  <script src="sections/ai-assist/ai-assist.js" defer></script>
+  <script src="materials/catalog.js" defer></script>
+  <script src="sections/cases/cases.js" defer></script>
+  <script src="objects/PanelState.js" defer></script>
+  <script src="sections/local-material/markdown.js" defer></script>
+  <script src="sections/local-material/library.js" defer></script>
+  <script src="panel.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">◇</span> traceattention <span class="badge">演示</span></div>
+    <div class="top-status"><span id="record-state">模拟记录关闭</span><span class="separator" aria-hidden="true">·</span><span id="round-state">慢慢开始就好</span></div>
+  </header>
+  <nav aria-label="学习面板">
+    <button type="button" data-nav="home" aria-current="page">开始</button>
+    <button type="button" data-nav="tasks">我的任务</button>
+    <button type="button" data-nav="feedback">学习反馈</button>
+    <button type="button" id="open-library">本地资料</button>
+    <button type="button" class="nav-settings" data-nav="preferences">设置</button>
+  </nav>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <div id="focus-alert" class="focus-alert" role="alert" aria-live="assertive" hidden></div>
+  <div id="invitation" class="invitation" aria-live="polite" hidden></div>
+  <main id="main" tabindex="-1" aria-label="学习内容"><div class="loading">正在打开学习面板……</div></main>
+  <dialog id="material-library" aria-labelledby="library-title">
+    <h2 id="library-title">本地资料</h2>
+    <label>导入 UTF-8 文本或 Markdown（最多 128 KB）<input type="file" id="library-file" accept=".txt,.md,.markdown"></label>
+    <label>已导入的资料<select id="library-select"></select></label>
+    <p id="library-status" role="status"></p>
+    <article id="library-reader" tabindex="0" aria-label="资料正文"></article>
+    <div class="actions"><button id="library-plan">从章节生成分步草稿</button><button id="library-remove">移除资料</button><button id="close-library">关闭</button></div>
+  </dialog>
+  <div id="overlay"></div>
+</body>
+</html>
+
+
+

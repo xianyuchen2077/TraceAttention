@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {createStudyEngine}=require('../study/engine.cjs');
+const {createStudyEngine}=require('../backend/services/learning/api/engine.cjs');
 const result={goal:'解释 TCP 三次握手',why:'先说清每次消息确认什么',successCheck:'合上教材画过程并解释',steps:[{action:'画出双方的初始状态',check:'说出两列各代表谁'},{action:'标出 SYN 与 ACK',check:'解释每次确认的含义'}]};
 const fields=['intent','title','firstStep','priorKnowledge','difficulty','successCheck','materialMode'];
 const expected=d=>Object.fromEntries(fields.map(k=>[k,d[k]||'']));

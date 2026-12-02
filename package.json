@@ -1,12 +1,12 @@
 {
-  "name": "ai-desktop-pet",
-  "productName": "Yuns桌面助手",
+  "name": "traceattention",
+  "productName": "traceattention",
   "version": "2.4.0",
-  "description": "StudyPet 元认知学习桌宠：HCI课件与控制作业的分块学习模拟演示",
-  "main": "main.js",
+  "description": "由桌面小猫陪伴的任务、注意力检查与回顾插件",
+  "main": "backend/services/system/api/main.js",
   "scripts": {
-    "start": "electron . --study-demo",
-    "dev": "electron . --study-demo --dev",
+    "start": "electron .",
+    "dev": "electron . --dev",
     "build": "electron-builder --win",
     "build:portable": "electron-builder --win portable",
     "build:all": "electron-builder --win --x64",
@@ -17,7 +17,11 @@
     "classic": "electron . --classic",
     "test:study": "node --test test/study-engine.test.cjs test/study-windows.test.cjs test/study-preload.test.cjs test/study-content.test.cjs test/study-ai.test.cjs test/study-ai-engine.test.cjs test/study-ai-ipc.test.cjs test/study-cases.test.cjs test/study-focus.test.cjs test/study-onboarding.test.cjs",
     "test:ai": "node --test test/study-ai.test.cjs test/study-ai-engine.test.cjs test/study-ai-ipc.test.cjs",
-    "test:cases": "node --test test/study-cases.test.cjs"
+    "test:cases": "node --test test/study-cases.test.cjs",
+    "build:mac": "sh scripts/build-macos.sh",
+    "start:mac": "open dist/traceattention.app",
+    "test": "node --test",
+    "build:electron:mac": "sh scripts/build-electron-macos.sh"
   },
   "keywords": [
     "ai",
@@ -46,31 +50,25 @@
     "https-proxy-agent": "^7.0.6"
   },
   "build": {
-    "appId": "com.studypet.learning-demo",
-    "productName": "StudyPet",
+    "appId": "local.traceattention.desktop",
+    "productName": "traceattention",
     "directories": {
       "output": "dist"
     },
     "files": [
-      "main.js",
-      "preload.js",
-      "config.js",
-      "store.js",
-      "api-service.js",
-      "mcp-client.js",
-      "proxy-server.js",
-      "proxy-key-manager.js",
       "package.json",
-      "renderer/**/*",
-      "assets/shiba.jpg",
-      "assets/icon.png",
+      "frontend/**/*",
+      "frontend/assets/shiba.jpg",
+      "frontend/assets/icon.png",
       "node_modules/**/*",
       "!node_modules/.cache/**",
       "!**/*.md",
       "!**/test/**",
       "!**/*.map",
-      "study/**/*",
-      "LICENSE"
+      "LICENSE",
+      "backend/services/**/*",
+      "backend/config/**/*",
+      "plugins/**/*"
     ],
     "win": {
       "target": [
@@ -81,7 +79,7 @@
           ]
         }
       ],
-      "icon": "assets/icon.png",
+      "icon": "frontend/pages/attention-pet/icon.png",
       "signAndEditExecutable": false
     },
     "nsis": {
@@ -89,7 +87,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Yuns桌面助手",
+      "shortcutName": "traceattention",
       "installerLanguages": [
         "zh_CN",
         "en_US"
@@ -97,7 +95,12 @@
       "language": "2052"
     },
     "portable": {
-      "artifactName": "StudyPet-portable.exe"
+      "artifactName": "traceattention-portable.exe"
+    },
+    "mac": {
+      "appId": "local.traceattention.electron",
+      "icon": "frontend/pages/attention-pet/icon.icns",
+      "category": "public.app-category.productivity"
     }
   }
 }

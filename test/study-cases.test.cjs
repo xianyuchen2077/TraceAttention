@@ -1,13 +1,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {catalog,createCasePlan,validateCasePlan}=require('../study/case-plan.cjs');
-const {createStudyEngine}=require('../study/engine.cjs');
-const {bindAIIPC}=require('../study/ai-ipc.cjs');
+const {catalog,createCasePlan,validateCasePlan}=require('../backend/services/learning/utils/case-plan.cjs');
+const {createStudyEngine}=require('../backend/services/learning/api/engine.cjs');
+const {bindAIIPC}=require('../backend/services/assistant/routes/ai-ipc.cjs');
 const root=path.resolve(__dirname,'..');
 async function setup(key='hci',options={}){const e=createStudyEngine(options);await e.init();await e.dispatch('case.draft',{caseId:key,intent:catalog[key].intent});await e.dispatch('case.plan.generate',{caseId:key});return e;}
 async function confirmed(key='hci'){const e=await setup(key);const r=await e.dispatch('case.plan.confirm',{caseId:key,moduleId:key==='hci'?'hta':'requirements'});assert.equal(r.ok,true,r.error);return e;}
 test('两份材料含全部原页和核对文本；HCI覆盖97页且作业关键约束完整',()=>{
  assert.equal(catalog.hci.pageCount,97);assert.equal(catalog.control.pageCount,2);
- for(const pack of Object.values(catalog)){assert.equal(pack.pages.length,pack.pageCount);assert.ok(fs.existsSync(path.join(root,'renderer/study',pack.pdf)));for(const p of pack.pages)assert.ok(fs.existsSync(path.join(root,'renderer/study',p.image)));}
+ for(const pack of Object.values(catalog)){assert.equal(pack.pages.length,pack.pageCount);assert.ok(fs.existsSync(path.join(root,'frontend/pages/study-panel',pack.pdf)));for(const p of pack.pages)assert.ok(fs.existsSync(path.join(root,'frontend/pages/study-panel',p.image)));}
  const course=createCasePlan('hci',{intent:'学习整份课件'});assert.equal(course.modules.length,7);assert.deepEqual([...new Set(course.modules.flatMap(m=>m.pages))].sort((a,b)=>a-b),Array.from({length:97},(_,i)=>i+1));
  const raw=JSON.stringify(catalog.control);for(const text of ['2%','0.707','0.7','Kp','Ki','Kd','MATLAB','-3.5','23.52'])assert.ok(raw.includes(text),text);
  assert.equal(createCasePlan('control',{}).modules.length,6);

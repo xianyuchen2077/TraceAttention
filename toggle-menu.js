@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const mainJsPath = path.join(__dirname, 'main.js');
+const mainJsPath = path.join(__dirname, 'backend/services/classic/api/desktop.js');
 const mode = process.argv[2] || 'custom';
 
 console.log('='.repeat(50));

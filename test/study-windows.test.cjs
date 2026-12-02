@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');
 const fs=require('node:fs');
 const path=require('node:path');
-const target=path.join(__dirname,'../study/windows.cjs');
+const target=path.join(__dirname,'../backend/services/system/api/windows.cjs');
 let createStudyWindows;if(fs.existsSync(target))({createStudyWindows}=require(target));
 function setup(){
  assert.equal(typeof createStudyWindows,'function','需要新增桌宠与学习面板的窗口协调器');

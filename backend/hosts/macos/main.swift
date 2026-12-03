@@ -64,6 +64,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var followsDock = true
     var hasReminder = false
     var reminderReason: String?
+    var petReaction: String?
     var tickTimer: Timer?
     var activity: NSObjectProtocol?
     var hiddenTickCount = 0
@@ -78,7 +79,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let data = try Data(contentsOf: root.appendingPathComponent("plugins/traceattention/plugin.json"))
             let plugin = try JSONDecoder().decode(Plugin.self, from: data)
             guard plugin.id == "traceattention" else { throw CocoaError(.fileReadCorruptFile) }
-            pet = CatWindow(contentRect: NSRect(x: 0, y: 0, width: 162, height: 168), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            pet = CatWindow(contentRect: NSRect(x: 0, y: 0, width: 108, height: 112), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             pet.isOpaque = false
             pet.backgroundColor = .clear
             pet.hasShadow = false
@@ -89,7 +90,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             petView = try makeView(plugin.pet, petOnly: true)
             petView.setValue(false, forKey: "drawsBackground")
             pet.contentView = petView
-            companion = CursorPanel(contentRect:NSRect(x:0,y:0,width:58,height:56), styleMask:[.borderless,.nonactivatingPanel], backing:.buffered, defer:false)
+            companion = CursorPanel(contentRect:NSRect(x:0,y:0,width:39,height:37), styleMask:[.borderless,.nonactivatingPanel], backing:.buffered, defer:false)
             companion.isOpaque = false
             companion.backgroundColor = .clear
             companion.hasShadow = false
@@ -167,7 +168,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             api.onTick = listen('traceattention:tick');
             api.onOpenReminder = listen('traceattention:openReminder');
             api.setTickEnabled = enabled => send({action:'timer', enabled:enabled === true});
-            api.publishStatus = ({state,reminder,reminderReason}) => send({action:'status', state, reminder:reminder === true, reminderReason});
+            api.publishStatus = ({state,reminder,reminderReason,reaction}) => send({action:'status', state, reminder:reminder === true, reminderReason, reaction:reaction ?? null});
           }
           window.traceattention = Object.freeze(api);
         })();
@@ -219,6 +220,8 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 hasReminder = reminder
                 let reason = data["reminderReason"] as? String
                 reminderReason = reminder && ["timed","activity"].contains(reason ?? "") ? reason : nil
+                let reaction = data["reaction"] as? String
+                petReaction = ["distracted","disconnected"].contains(reaction ?? "") ? reaction : nil
                 sendPetStatus()
             } else { replyHandler(nil, "未知状态"); return }
             replyHandler(true, nil)
@@ -330,7 +333,7 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
         }
         do {
-            let flow = try String(contentsOf: root.appendingPathComponent("verification/traceattention-flow.js"), encoding: .utf8)
+            let flow = try String(contentsOf: root.appendingPathComponent("scripts/traceattention-flow.js"), encoding: .utf8)
             panelView.callAsyncJavaScript("return await (" + flow + ")()", arguments: [:], in: nil, in: .page) { result in
                 let outcome: Any
                 switch result {
@@ -392,18 +395,21 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         place(origin, expanded: panel.isVisible)
     }
     func sendPetStatus() {
+        var detail: [String: Any] = ["state":status, "reminder":hasReminder, "reminderReason":(reminderReason as Any?) ?? NSNull()]
+        if let reaction = petReaction { detail["reaction"] = reaction }
         for view in [petView, companionView] {
             view?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('traceattention:status',{detail:status}))",
-                                      arguments:["status":["state":status,"reminder":hasReminder,"reminderReason":(reminderReason as Any?) ?? NSNull()]], in:nil, in:.page, completionHandler:nil)
+                                      arguments:["status":detail], in:nil, in:.page, completionHandler:nil)
         }
     }
 
     func positionCompanion() {
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) else { return }
-        let frame = screen.frame, size = companion.frame.size, gap: CGFloat = 12
-        let x = pointer.x + gap + size.width <= frame.maxX ? pointer.x + gap : pointer.x - gap - size.width
-        let y = pointer.y - gap - size.height >= frame.minY ? pointer.y - gap - size.height : pointer.y + gap
+        let frame = screen.visibleFrame, size = companion.frame.size
+        let gapX: CGFloat = 4, gapY: CGFloat = 6
+        let x = pointer.x + gapX + size.width <= frame.maxX ? pointer.x + gapX : pointer.x - gapX - size.width
+        let y = pointer.y - gapY - size.height >= frame.minY ? pointer.y - gapY - size.height : pointer.y + gapY
         let origin = NSPoint(x: min(max(x,frame.minX),frame.maxX-size.width), y:min(max(y,frame.minY),frame.maxY-size.height))
         if companion.frame.origin != origin { companion.setFrameOrigin(origin) }
     }
@@ -523,11 +529,13 @@ final class DesktopHost: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let delta: CGFloat = 10
         place(NSPoint(x:cat.minX + delta, y:cat.minY - delta), expanded:true)
         let follows = abs(panel.frame.minX - prior.minX - delta) < 1 && abs(panel.frame.minY - prior.minY + delta) < 1
+        let sizesMatch = cat.size == NSSize(width:108,height:112) && companion.frame.size == NSSize(width:39,height:37)
+            && prior.size == NSSize(width:268,height:250)
         let ratio = prior.width * prior.height / (cat.width * cat.height)
         place(original, expanded:true)
-        return ["passed":contained && stable && aligned && follows && ratio <= 3,
+        return ["passed":contained && stable && aligned && follows && sizesMatch && companion.ignoresMouseEvents,
                 "movedTogether":follows, "withinVisibleFrame":contained, "stableOnExpand":stable,
-                "aboveAndBelow":aligned, "panelWidth":prior.width, "panelHeight":prior.height, "areaRatio":ratio]
+                "aboveAndBelow":aligned, "windowSizesMatch":sizesMatch, "panelWidth":prior.width, "panelHeight":prior.height, "areaRatio":ratio]
 
     }
     @objc func quit() { NSApp.terminate(nil) }

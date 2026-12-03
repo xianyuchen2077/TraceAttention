@@ -1,41 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 320 320">
   <title>TraceAttention</title>
-  <desc>一只黑猫睁着杏仁眼，把两只前爪搭在薄荷绿的窗沿上。</desc>
+  <desc>奶油色底上的黑猫，竖耳圆眼，粉色肉垫平齐。</desc>
+  <rect x="8" y="8" width="304" height="304" rx="66" fill="#fff9df"/>
   <defs>
-    <linearGradient id="tile" x2="0.28" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#e4f5e8"/>
-      <stop offset="1" stop-color="#92ceb9"/>
-    </linearGradient>
-    <linearGradient id="coat" x2=".22" y2="1">
-      <stop stop-color="#36302f"/>
-      <stop offset="1" stop-color="#201d20"/>
-    </linearGradient>
-    <clipPath id="tile-mask"><rect x="5" y="5" width="118" height="118" rx="27"/></clipPath>
+    <g id="pad" fill="#f6ccbc">
+      <path d="M-4 2q3-6 6-2t-1 5q-6 1-5-3Z"/>
+      <circle cx="-5.5" cy="-4" r="2"/><circle cy="-6" r="2.2"/><circle cx="5.5" cy="-4" r="2"/>
+    </g>
   </defs>
-  <g clip-path="url(#tile-mask)">
-    <rect x="5" y="5" width="118" height="118" fill="url(#tile)"/>
-    <path d="M5 94h118v30H5z" fill="#a2d1be"/>
-    <path d="M5 95h118" fill="none" stroke="#659c89" stroke-width="2"/>
-    <path d="M22 94c1-10 10-18 24-20h37c15 3 21 11 23 20Z" fill="#211e20"/>
-    <path d="M25 48c-2-8-5-23-1-28 3-4 18 4 26 11 9-3 18-3 27-2 6-8 14-15 19-14 5 1 7 13 7 28 6 7 9 16 8 25-1 18-22 27-44 28-25 1-47-7-48-26-1-9 1-15 6-22Z" fill="url(#coat)"/>
-    <path d="M28 25c4 0 12 5 16 9-5 2-9 5-13 9-2-6-4-13-3-18Zm66-5c3 0 5 9 5 18-4-3-9-5-15-6 3-5 7-10 10-12Z" fill="#ac8e87"/>
-    <g fill="none" stroke="#272326" stroke-linecap="round" stroke-width="2.6">
-      <path d="m31 70-18-2m21 8-17 5m82-16 16-5m-15 12 16 1"/>
+  <g transform="translate(4 18) scale(1.03)" fill="#010101">
+    <path d="M94 196c-14 2-26 1-38 1-6 0-12-2-17 0-7 1-10 6-9 12 1 8 10 12 19 13 13 2 27 3 43 0Z"/>
+    <path d="M96 144c-11 13-20 30-19 51 0 26 11 46 38 47 27 1 78 1 105 0 19-.5 28-11 28-29l1-61Z"/>
+    <path d="M83 168c-9-8-13-23-14-36-.4-14 6-25 15-36 5-17 7-32 17-48 8-13 16-22 27-23 13-1 24 13 32 26l15 24c7-17 17-33 28-43 7-6 14-8 21-7 13 .4 20 14 25 29 5 15 8 31 10 47 8 12 13 25 13 41 .4 19-9 37-26 45-11 6-27 7-43 7l-68-1c-21 0-41-7-52-25Z"/>
+    <g fill="#fdf995">
+      <path d="M136 86c18-2 31 12 32 29 1 18-11 33-29 34-18 1-33-10-35-27-2-19 12-34 32-36Z"/>
+      <path d="M209 89c19-1 33 12 33 29 1 18-12 33-30 33-18 1-32-10-33-28-2-18 11-32 30-34Z"/>
     </g>
-    <g fill="none" stroke="#b4a198" stroke-width="2.4" stroke-linecap="round">
-      <path d="M36 52q6-5 12-5m27-3q7-3 12 0"/>
+    <path d="M136 90c15-1 26 9 27 24 1 15-9 27-24 27-15 1-27-9-29-23-2-14 10-27 26-28Z"/>
+    <path d="M207 93c14-1 26 10 27 24 2 14-8 27-22 28-15 1-27-9-28-22-2-15 7-28 23-30Z"/>
+    <g fill="#fff">
+      <path d="M127 91c5-1 9 3 9 9 0 9-8 18-16 19-6 .5-11-2-11-8-.2-8 10-19 18-20Z"/>
+      <path d="M201 94c5-1 9 4 8 10 0 8-8 16-15 17-6 0-10-3-10-8 0-8 9-18 17-19Z"/>
     </g>
-    <g fill="#fff7e6">
-      <path d="M31 63c5-10 17-15 26-5-3 11-17 16-26 5Z"/>
-      <path d="M70 57c6-11 18-13 26-3-5 10-17 14-26 3Z"/>
-    </g>
-    <g fill="#292428">
-      <path d="M44 54c-3 4-3 11 1 15 3-4 3-10-1-15Zm39-6c-3 4-3 11 1 15 3-4 3-10-1-15Z"/>
-    </g>
-    <path d="M59 70q5-3 10-1 0 3-5 6-3-1-5-5Z" fill="#e3b7a6"/>
-    <path d="M64 74q0 5-5 6m5-6q1 4 6 4" fill="none" stroke="#d1beb0" stroke-width="2" stroke-linecap="round"/>
-    <path d="M5 94h118" stroke="#f4f5d8" stroke-width="3.2"/>
-    <path d="M26 94c0-7 4-12 11-12s12 4 12 11c0 8-5 13-12 13-7 0-11-4-11-12Zm51-1c1-7 6-12 13-12 7 1 11 6 10 13s-5 12-12 12c-8 0-12-6-11-13Z" fill="#292529"/>
-    <path d="m34 98 1 4m5-5v4m45-3v4m6-5-1 5" fill="none" stroke="#625653" stroke-width="1.8" stroke-linecap="round"/>
+    <use xlink:href="#pad" x="126" y="226"/><use xlink:href="#pad" x="222" y="226"/>
   </g>
 </svg>

@@ -1,3 +1,31 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'"><title>TraceAttention · 注意力工作台</title><link rel="stylesheet" href="attention.css"><script defer src="session.js"></script><script defer src="attention.js"></script></head>
-<body><header><div class="brand"><span class="mark" aria-hidden="true">◉</span> TraceAttention</div><button data-action="reports" class="quiet">任务记录</button></header><main><div id="view"></div><p role="status" id="notice"></p></main></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'">
+  <title>TraceAttention · 注意力工作台</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="attention.css">
+  <script defer src="session.js"></script>
+  <script defer src="vision-endpoint.js"></script>
+  <script defer src="vision-settings.js"></script>
+  <script defer src="vision-ui.js"></script>
+  <script defer src="attention.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <button type="button" class="panel-close" data-action="hide-panel" aria-label="关闭任务卡" title="关闭任务卡">
+        <span class="cat-eyes" aria-hidden="true"></span>
+      </button>
+      <span>TraceAttention</span>
+    </div>
+    <button type="button" data-action="reports" class="quiet">任务记录</button>
+  </header>
+  <main>
+    <div id="view"></div>
+    <p role="status" id="notice"></p>
+  </main>
+</body>
+</html>

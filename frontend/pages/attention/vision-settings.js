@@ -1,0 +1,40 @@
+'use strict';
+
+const VisionSettings = (() => {
+  const resolve = typeof module === 'object' ? require('./vision-endpoint.js').resolveVisionEndpoint : resolveVisionEndpoint;
+  const fieldMessages = {
+    endpoint: '请填写 HTTPS 根地址、/v1 地址或完整推理端点。地址不能包含账号、密码、查询参数或片段。',
+    protocol: '请选择服务商支持的接口协议。',
+    protocol_mismatch: '地址中的接口路径与所选协议不匹配。请改用服务商的根地址、/v1 或与该协议匹配的完整地址。',
+    model: '请输入服务商当前提供、支持图像输入的完整模型 ID，最多 128 个字符。',
+    key: '首次配置或更换请求地址、协议时须填写密钥。密钥只能包含可见 ASCII 字符，最多 2048 个字符。'
+  };
+
+  function fieldError(field) {
+    return fieldMessages[field] || '配置未应用，请检查地址、协议、模型 ID 和密钥。';
+  }
+
+  function addressHint(address, protocol) {
+    if (!address) return '可填写 HTTPS 根地址、/v1 或完整推理端点。';
+    if (!protocol) return '选择接口协议后可预览最终请求地址。';
+    const result = resolve(address, protocol);
+    return result.error ? fieldError(result.error) : '最终请求地址 · ' + result.endpoint;
+  }
+
+  function needsKey(endpoint, protocol, previous) {
+    return !previous.endpoint || previous.endpoint !== endpoint || previous.protocol !== protocol;
+  }
+
+  function validate(address, protocol, model, key, previous) {
+    const result = resolve(address, protocol);
+    if (result.error) return {error:fieldError(result.error)};
+    if (!model || model.length > 128 || /[\x00-\x1f\x7f]/.test(model)) return {error:fieldError('model')};
+    if (key ? !/^[!-~]{1,2048}$/.test(key) : needsKey(result.endpoint, protocol, previous)) {
+      return {error:fieldError('key')};
+    }
+    return {input:{endpoint:result.endpoint, protocol, model, ...(key ? {key} : {})}};
+  }
+
+  return {addressHint, needsKey, validate, fieldError};
+})();
+if (typeof module === 'object') module.exports = VisionSettings;

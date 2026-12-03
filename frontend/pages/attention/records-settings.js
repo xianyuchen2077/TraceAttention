@@ -1,0 +1,141 @@
+'use strict';
+(() => {
+  const bridge = window.traceattentionSettings;
+  if (!bridge) return;
+
+  const el = id => document.getElementById(id);
+  const navRecords = el('nav-records'), navApi = el('nav-api'), page = el('api-page');
+  const fields = el('api-fields'), status = el('api-status'), reload = el('api-reload');
+  const endpoint = el('api-endpoint'), protocol = el('api-protocol');
+  const model = el('api-model'), key = el('api-key');
+  let revision = null, visit = 0, readNumber = 0;
+  let savedEndpoint = '', savedProtocol = '';
+  let dirty = false, writing = false, refreshAfterWrite = false;
+
+  function requireKeyForDestination() {
+    const address = endpoint.value.trim();
+    const result = resolveVisionEndpoint(address, protocol.value);
+    key.required = VisionSettings.needsKey(result.endpoint, protocol.value, {endpoint:savedEndpoint, protocol:savedProtocol});
+    el('api-destination').textContent = VisionSettings.addressHint(address, protocol.value);
+  }
+
+  function loadState(state) {
+    if (!Number.isSafeInteger(state?.revision)) throw Error('Invalid revision');
+    revision = state.revision;
+    endpoint.value = savedEndpoint = state.endpoint || '';
+    protocol.value = savedProtocol = state.protocol || '';
+    model.value = state.model || '';
+    key.value = '';
+    requireKeyForDestination();
+    dirty = false;
+    reload.hidden = true;
+    fields.disabled = false;
+    el('api-clear').disabled = !state.configured;
+    el('api-active').hidden = !state.active;
+    status.textContent = state.configured ? '配置已应用，本次运行有效。' : '尚未配置连接。';
+  }
+
+  function requireReload(message) {
+    key.value = '';
+    fields.disabled = true;
+    reload.hidden = false;
+    status.textContent = message;
+  }
+
+  const conflict = '连接已在另一窗口更新。请重新载入配置，再确认你的修改。';
+  async function read(force) {
+    const ticket = ++readNumber;
+    try {
+      const state = await bridge.visionStatus();
+      if (ticket !== readNumber || page.hidden || writing) return;
+      if (force || (!dirty && reload.hidden)) loadState(state);
+      else if (revision !== state.revision) requireReload(conflict);
+      else el('api-active').hidden = !state.active;
+    } catch {
+      if (ticket === readNumber && !page.hidden) requireReload('无法读取配置，请重新载入。');
+    }
+  }
+
+  function navigate(api) {
+    if (api === !page.hidden) return;
+    visit++;
+    readNumber++;
+    key.value = '';
+    dirty = false;
+    writing = false;
+    refreshAfterWrite = false;
+    revision = null;
+    el('records-page').hidden = api;
+    page.hidden = !api;
+    (api ? navRecords : navApi).removeAttribute('aria-current');
+    (api ? navApi : navRecords).setAttribute('aria-current', 'page');
+    if (api) {
+      fields.disabled = true;
+      reload.hidden = true;
+      status.textContent = '正在读取配置…';
+      void read(true);
+    }
+  }
+
+  async function apply(clear) {
+    if (writing || fields.disabled || revision === null) return;
+    const currentVisit = visit;
+    const input = {expectedRevision: revision};
+    if (!clear) {
+      const result = VisionSettings.validate(endpoint.value.trim(), protocol.value, model.value.trim(), key.value,
+        {endpoint:savedEndpoint, protocol:savedProtocol});
+      if (result.error) { status.textContent = result.error; return; }
+      Object.assign(input, result.input);
+    }
+    key.value = '';
+    writing = true;
+    fields.disabled = true;
+    try {
+      const state = await (clear ? bridge.visionClear(input) : bridge.visionConfigure(input));
+      if (currentVisit !== visit) return;
+      if (state?.status === 'config_changed') requireReload(conflict);
+      else if (state?.status === 'ok') {
+        loadState(state);
+        status.textContent = clear ? '连接已清除。' : '配置已应用，本次运行有效。首次屏幕分析时将验证服务响应。';
+      } else {
+        fields.disabled = false;
+        status.textContent = state?.status === 'invalid_config' ? VisionSettings.fieldError(state.field) : '配置未生效。请保持设置窗口打开并重试。';
+      }
+    } catch {
+      if (currentVisit === visit) requireReload('操作未确认，请重新载入配置。');
+    } finally {
+      if (currentVisit === visit) {
+        writing = false;
+        if (refreshAfterWrite) {
+          refreshAfterWrite = false;
+          void read(false);
+        }
+      }
+    }
+  }
+
+  function refresh() {
+    if (page.hidden) return;
+    if (writing) refreshAfterWrite = true;
+    else void read(false);
+  }
+
+  navRecords.onclick = () => navigate(false);
+  navApi.onclick = () => navigate(true);
+  el('api-form').oninput = event => {
+    dirty = true;
+    if (event.target === endpoint || event.target === protocol) key.value = '';
+    requireKeyForDestination();
+  };
+  el('api-form').onsubmit = event => { event.preventDefault(); void apply(false); };
+  el('api-clear').onclick = () => void apply(true);
+  reload.onclick = () => { fields.disabled = true; void read(true); };
+  bridge.onShowRecords(() => {
+    if (page.hidden) return;
+    navigate(false);
+    navRecords.focus();
+  });
+  bridge.onVisionConfigChanged(refresh);
+  window.addEventListener('focus', refresh);
+  el('workspace-nav').hidden = false;
+})();

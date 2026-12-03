@@ -1,0 +1,261 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {createScreenVision} = require('../backend/services/focus/api/screen-vision.cjs');
+
+const config = {endpoint:'https://vision.example.test/v1/messages',key:'mock-key',model:'mock-model',protocol:'anthropic'};
+function fixture() {
+  const state = {time:0, id:7, access:'granted', captures:[], requests:[], answer:'mixed'};
+  const source = id => ({display_id:String(id), thumbnail:{
+    isEmpty:()=>false,toJPEG:()=>Buffer.from('mock display '+id)
+  }});
+  state.sources = [source(1),source(7)];
+  const electron = {systemPreferences:{getMediaAccessStatus:()=>state.access},
+    desktopCapturer:{getSources:async opts=>{state.captures.push(opts);return state.sources;}}};
+  const options = {platform:'darwin',now:()=>state.time,getDisplay:()=>({id:state.id,label:'Desk '+state.id}),
+    request:async(payload)=>{
+      state.requests.push(payload);
+      return {statusCode:200,data:{content:[{type:'text',text:state.answer}]}};
+    }};
+  const make = () => createScreenVision(electron,options);
+  const service = make(), task = {goal:'revise draft',step:'review paragraph'};
+  return {state,electron,options,service,task,make};
+}
+
+test('explicit start anchors the display and waits until analyze; host rate limit survives restarts',async t=>{
+  const {service,state,task}=fixture(t);
+  assert.equal(service.start(task).status,'unconfigured');
+  assert.equal(service.configure(config).status,'ok');
+  assert.deepEqual(service.start(task),{status:'ok',display:'Desk 7'});
+  assert.equal(state.captures.length,0);
+  state.id=1;
+  assert.deepEqual(await service.analyze(),{status:'ok',assessment:'mixed'});
+  assert.deepEqual(state.captures[0].types,['screen']);
+  const {body}=state.requests[0];
+  assert.equal(body.messages[0].content[1].source.data,Buffer.from('mock display 7').toString('base64'));
+  assert.deepEqual(JSON.parse(body.messages[0].content[0].text),task);
+  assert.equal(service.status().display,'Desk 7');assert.equal(service.status().displayId,'7');
+  service.stop();service.start(task);
+  state.time+=59999;
+  assert.equal((await service.analyze()).status,'throttled');
+  state.time++;
+  state.answer='private transcript or unexpected model message';
+  assert.deepEqual(await service.analyze(),{status:'invalid_response'});
+});
+
+test('missing bound display, excessive JPEG and revoked screen access never send data',async t=>{
+  const {service,state,task}=fixture(t);
+  service.configure(config);service.start(task);
+  state.sources=state.sources.slice(0,1);
+  assert.equal((await service.analyze()).status,'unavailable');
+  state.sources=[{display_id:'7',thumbnail:{isEmpty:()=>false,toJPEG:()=>Buffer.alloc(1024*1024)}}];
+  state.time+=60000;
+  assert.equal((await service.analyze()).status,'unavailable');
+  state.time+=60000;state.access='denied';
+  assert.equal((await service.analyze()).status,'denied');
+  assert.equal(state.requests.length,0);assert.equal(state.captures.length,2);
+  assert.equal(service.status().active,false);
+  assert.equal(service.start(task).status,'denied');
+});
+
+test('single flight; stopping pending capture or pending network cannot return an old verdict',async t=>{
+  const {electron,options,state,task,make}=fixture(t);
+  let resolveCapture,requestSignal;
+  electron.desktopCapturer.getSources=()=>new Promise(resolve=>{resolveCapture=resolve;});
+  options.request=({signal})=>{requestSignal=signal;return new Promise(()=>{});};
+  const service=make();service.configure(config);service.start(task);
+  const first=service.analyze();
+  assert.equal((await service.analyze()).status,'busy');
+  service.stop();assert.equal((await first).status,'inactive');
+  resolveCapture(state.sources);assert.equal(requestSignal,undefined);
+  state.time+=60000;service.start(task);
+  electron.desktopCapturer.getSources=async()=>state.sources;
+  const second=service.analyze();await new Promise(resolve=>setImmediate(resolve));
+  service.stop();assert.equal(requestSignal.aborted,true);
+  assert.equal((await second).status,'inactive');
+});
+
+test('timeout and temporary network failure allow a later analysis',async t=>{
+  const {options,state,task,make}=fixture(t);options.timeoutMs=5;
+  let attempts=0;
+  options.request=()=>{
+    if(++attempts===1)return new Promise(()=>{});
+    if(attempts===2)return Promise.reject(new Error('sensitive server text'));
+    return {statusCode:200,data:{content:[{type:'text',text:'uncertain'}]}};
+  };
+  const service=make();service.configure(config);service.start(task);
+  assert.deepEqual(await service.analyze(),{status:'unavailable'});
+  state.time+=60000;assert.deepEqual(await service.analyze(),{status:'unavailable'});
+  state.time+=60000;assert.deepEqual(await service.analyze(),{status:'ok',assessment:'uncertain'});
+});
+
+test('configuration is blank on startup, stays in memory and requires an explicit key on endpoint change',async t=>{
+  const {make,service,state,task}=fixture(t);
+  const blank={active:false,configured:false,model:'',endpoint:'',protocol:'',display:'',displayId:''};
+  assert.deepEqual(service.status(),blank);
+  assert.deepEqual(service.start(task),{status:'unconfigured'});
+  assert.deepEqual(await service.analyze(),{status:'inactive'});
+  assert.equal(state.requests.length+state.captures.length,0);
+  assert.deepEqual(service.configure({key:config.key}),{status:'invalid_config',field:'endpoint'});
+  service.configure(config);
+  for(const endpoint of ['http://vision.example.test/test','https://user@vision.example.test/test',
+    'https://@vision.example.test','https://user:pass@vision.example.test','https:///vision.example.test',
+    'https://vision.example.test//v1','https://vision.example.test/a/..','https://vision.example.test\\api',
+    'https://vision.example.test/white space','https://vision.example.test/line\nbreak',
+    'https://vision.example.test/' + 'x'.repeat(2048),
+    'https://vision.example.test/test?q=secret','https://vision.example.test/test#fragment',
+    'https://vision.example.test/test?','https://vision.example.test/test#']){
+    assert.deepEqual(service.configure({...config,endpoint}),{status:'invalid_config',field:'endpoint'});
+  }
+  assert.deepEqual(service.configure({protocol:'unsupported'}),{status:'invalid_config',field:'protocol'});
+  assert.deepEqual(service.configure({model:' '}),{status:'invalid_config',field:'model'});
+  assert.deepEqual(service.configure({key:'invalid key'}),{status:'invalid_config',field:'key'});
+  assert.deepEqual(service.configure({protocol:'openai'}),{status:'invalid_config',field:'protocol_mismatch'});
+  const replacement='https://vision.example.test/another/path';
+  assert.deepEqual(service.configure({endpoint:replacement}),{status:'invalid_config',field:'key'});
+  assert.equal(service.status().endpoint,config.endpoint);
+  assert.equal(service.configure({endpoint:replacement,key:'mock-replacement'}).status,'ok');
+  assert.deepEqual(service.configure({protocol:'openai'}),{status:'invalid_config',field:'key'});
+  assert.equal(service.start(task).status,'ok');await service.analyze();
+  assert.equal(state.requests[0].endpoint,replacement);
+  assert.equal(state.requests[0].headers['x-api-key'],'mock-replacement');
+  assert.ok(!Object.hasOwn(service.status(),'key'));
+  assert.deepEqual(make().status(),blank);service.clear();
+  assert.deepEqual(service.status(),blank);
+});
+
+test('base URLs resolve to the selected protocol route and keep an equivalent receiver on keyless edits', async () => {
+  const origin='https://vision.example.test';
+  for (const [protocol, route] of [['openai','chat/completions'], ['anthropic','messages']]) {
+    const {service, state, task}=fixture();
+    const endpoint=origin+'/v1/'+route;
+    assert.equal(service.configure({...config,endpoint:origin,protocol,model:'codex'}).endpoint,endpoint);
+    for (const equivalent of [origin+'/', origin+'/v1', origin+'/v1/', endpoint]) {
+      assert.equal(service.configure({endpoint:equivalent}).endpoint,endpoint);
+    }
+    for (const different of [origin+'/proxy/v1', 'https://other.example.test', origin+':8443']) {
+      assert.deepEqual(service.configure({endpoint:different}),{status:'invalid_config',field:'key'});
+    }
+    assert.equal(service.start(task).status,'ok');
+    await service.analyze();
+    assert.equal(state.requests[0].endpoint,endpoint);
+    assert.equal(state.requests[0].body.model,'codex');
+    const proxy=origin+'/gateway/provider/v1';
+    assert.equal(service.configure({endpoint:proxy+'/',key:'replacement'}).endpoint,proxy+'/'+route);
+    assert.equal(service.configure({endpoint:proxy}).endpoint,proxy+'/'+route);
+    for (const custom of ['/model/invoke','/custom/'+route+'/', '/v10', '/My%20Model/generate']) {
+      assert.equal(service.configure({endpoint:origin+custom,key:'replacement'}).endpoint,origin+custom);
+    }
+    const otherRoute=protocol==='openai' ? 'messages' : 'chat/completions';
+    assert.deepEqual(service.configure({endpoint:proxy+'/'+otherRoute+'/',key:'replacement'}),
+      {status:'invalid_config',field:'protocol_mismatch'});
+  }
+});
+
+test('OpenAI protocol uses bearer auth, declared URL and multimodal chat input, returns classification only',async t=>{
+  const {options,make,task}=fixture(t);
+  const endpoint='https://vision.example.test/custom/chat/completions';
+  options.request=async payload=>{
+    assert.equal(payload.endpoint,endpoint);assert.equal(payload.headers.Authorization,'Bearer mock-key');
+    assert.equal(payload.headers['x-api-key'],undefined);assert.equal(payload.body.messages[0].role,'system');
+    const content=payload.body.messages[1].content;
+    assert.deepEqual(JSON.parse(content[0].text),task);
+    assert.match(content[1].image_url.url,/^data:image\/jpeg;base64,/);
+    return {statusCode:200,data:{choices:[{message:{content:'off_task'}}]}};
+  };
+  const service=make();service.configure({...config,protocol:'openai',endpoint});service.start(task);
+  assert.deepEqual(await service.analyze(),{status:'ok',assessment:'off_task'});
+});
+
+test('HTTPS transport rejects redirects, bounds response bodies and exposes only classified provider errors',async t=>{
+  const {options,state,task,make}=fixture(t);
+  delete options.request;
+  const {EventEmitter}=require('node:events');
+  const {Readable}=require('node:stream');
+  let code=302,bytes=Buffer.alloc(0),calls=0;
+  t.mock.method(require('node:https'),'request',(url,init,onResponse)=>{
+    calls++;
+    assert.equal(url,config.endpoint);
+    assert.equal(init.headers['x-api-key'],'mock-key');
+    assert.equal(init.headers['anthropic-version'],'2023-06-01');
+    const outgoing=new EventEmitter();
+    outgoing.end=body=>{
+      assert.equal(JSON.parse(body).messages[0].content[1].source.media_type,'image/jpeg');
+      const response=Readable.from([bytes]);response.statusCode=code;
+      response.headers={location:'https://vision.example.test/redirected'};onResponse(response);
+    };
+    return outgoing;
+  });
+  const service=make();service.configure(config);service.start(task);
+  assert.deepEqual(await service.analyze(),{status:'service_error'});assert.equal(calls,1);
+  state.time+=60000;code=200;bytes=Buffer.alloc(16385);
+  assert.deepEqual(await service.analyze(),{status:'unavailable'});
+  const missingModel=JSON.stringify({error:{code:'model_not_found',message:'private provider text'}});
+  for (const [httpStatus,body,status] of [
+    [404,missingModel,'model_not_found'],
+    [400,'{"error":{"type":"invalid_model"}}','model_not_found'],
+    [422,'{"code":"invalid_model"}','model_not_found'],
+    [404,'{"error":{"message":"model_not_found"}}','endpoint_not_found'],
+    [404,missingModel.padEnd(5000),'endpoint_not_found'],
+    [404,'<html>Not found</html>','endpoint_not_found'],
+    [405,'','endpoint_not_found'],
+    [400,'{"error":{"type":"other"}}','request_rejected'],
+    [422,'broken JSON','request_rejected'],
+    [429,missingModel,'rate_limited'],
+    [500,missingModel,'service_error'],
+    [401,missingModel,'auth_error'],
+    [403,missingModel,'auth_error']
+  ]) {
+    state.time+=60000;
+    code=httpStatus;
+    bytes=Buffer.from(body);
+    service.start(task);
+    assert.deepEqual(await service.analyze(),{status});
+    if (status==='auth_error') assert.equal(service.status().active,false);
+  }
+});
+
+test('panel shown before enumeration, during enumeration or immediately before upload suppresses frames',async()=>{
+  const {options,electron,state,make,task}=fixture();
+  let visible=true,resolveCapture;
+  options.canCapture=()=>!visible;
+  const service=make();service.configure(config);service.start(task);
+  assert.deepEqual(await service.analyze(),{status:'panel_open'});
+  assert.equal(state.captures.length,0);
+  visible=false;
+  electron.desktopCapturer.getSources=()=>new Promise(resolve=>{resolveCapture=resolve;});
+  const frame=service.analyze();
+  visible=true;resolveCapture(state.sources);
+  assert.deepEqual(await frame,{status:'panel_open'});
+  visible=false;state.time+=60000;
+  state.sources[1].thumbnail.toJPEG=()=>{visible=true;return Buffer.from('mock');};
+  electron.desktopCapturer.getSources=async()=>state.sources;
+  assert.deepEqual(await service.analyze(),{status:'panel_open'});
+  assert.equal(state.requests.length,0);assert.equal(service.status().active,true);
+});
+
+test('configuration panel may abort an in-flight request; stop for lock or clear wins over cancellation',async()=>{
+  const {options,state,make,task}=fixture();
+  let signal;
+  options.request=payload=>{signal=payload.signal;return new Promise(()=>{});};
+  const service=make();service.configure(config);
+  for(const action of ['cancelFrame','stop','clear']){
+    service.start(task);state.time+=60000;
+    const frame=service.analyze();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(signal.aborted,false);service.cancelFrame();
+    if(action!=='cancelFrame')service[action]();
+    assert.equal(signal.aborted,true);
+    assert.deepEqual(await frame,{status:action==='cancelFrame'?'panel_open':'inactive'});
+    assert.equal(service.status().active,action==='cancelFrame');
+  }
+  assert.equal(service.status().configured,false);
+});
+
+test('macOS undecided screen access exposes permission recovery and never captures',async()=>{
+  const {state,service,task}=fixture();
+  service.configure(config);state.access='not-determined';
+  assert.deepEqual(service.start(task),{status:'denied'});
+  assert.deepEqual(await service.analyze(),{status:'inactive'});
+  assert.equal(state.requests.length+state.captures.length,0);
+});

@@ -33,14 +33,16 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     setAlwaysOnTop() {} setVisibleOnAllWorkspaces() {} setIgnoreMouseEvents(value) { this.ignoresMouse = value; } showInactive() { this.visible = true; } focus() {}
     getBounds() { return {...this.bounds}; }
     setPosition(x, y) { Object.assign(this.bounds, {x, y}); this.emit("move"); }
-    hide() { this.visible = false; }
+    hide() { this.visible = false; this.emit("hide"); }
     isVisible() { return !!this.visible; }
-    show() { this.visible = true; this.shown = (this.shown || 0) + 1; }
+    show() { this.visible = true; this.emit("show"); this.shown = (this.shown || 0) + 1; }
   }
   const app = Object.assign(new EventEmitter(), {requestSingleInstanceLock: () => true, whenReady: async () => {}, getPath:() => "/Applications/Test.app/Contents/MacOS/Test", getAppPath: () => root});
+  let displayId=11;
+  const powerMonitor=new EventEmitter();
   let area = {x:0,y:0,width:1280,height:800};
   const screen = Object.assign(new EventEmitter(), {
-    getCursorScreenPoint: () => cursor, getDisplayNearestPoint: () => { queries++; return {workArea:area}; }, getDisplayMatching: () => ({workArea:area}), getPrimaryDisplay: () => ({workArea:area})
+    getCursorScreenPoint: () => cursor, getDisplayNearestPoint: () => { queries++; return {workArea:area}; }, getDisplayMatching: () => ({id:displayId,label:"test display "+displayId,workArea:area}), getPrimaryDisplay: () => ({workArea:area})
   });
   let foreground='first', restored=null;
   const identities=new WeakMap();
@@ -49,17 +51,29 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     targetFor(sample){return identities.get(sample);},
     restoreTarget(identity){restored=identity.foreground;return {status:'ok'};}
   };
+  let configured=false, activeDisplay='', finishFrame;
+  function makeVision(_electron,{canCapture}) {
+    return {
+      status:()=>({configured,active:Boolean(activeDisplay),displayId:activeDisplay}),
+      configure(){configured=true;return {status:'ok'};},
+      start(task){assert(configured);activeDisplay=task.displayId;return {status:'ok'};},
+      analyze(){return canCapture()?new Promise(resolve=>{finishFrame=resolve;}):{status:'panel_open'};},
+      cancelFrame(){finishFrame?.({status:'panel_open'});finishFrame=null;},
+      stop(){activeDisplay='';return {status:'ok'};},
+      clear(){activeDisplay='';configured=false;return {status:'ok'};}
+    };
+  }
   await startAttention({
-    app, screen, shell:{showItemInFolder(bundle){revealed.push(bundle);}, async openExternal(url) { settingsUrls.push(url); }}, Menu:{buildFromTemplate(items) { menuItems = items; return {popup(){}}; }},
+    app, screen, powerMonitor, shell:{showItemInFolder(bundle){revealed.push(bundle);}, async openExternal(url) { settingsUrls.push(url); }}, Menu:{buildFromTemplate(items) { menuItems = items; return {popup(){}}; }},
     BrowserWindow: Window, ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), on: (channel, fn) => listeners.set(channel, fn) }
-  },{activity});
+  },{activity,makeVision});
   t.after(() => app.emit('before-quit'));
   const [pet, panel, companion] = windows;
-  assert.deepEqual([companion.options.width, companion.options.height], [58,56]);
+  assert.deepEqual([companion.options.width, companion.options.height], [39,37]);
   assert.equal(companion.ignoresMouse,true);
   assert.equal(companion.options.focusable,false);
   assert.equal(companion.options.skipTaskbar,true);
-  assert.deepEqual([companion.bounds.x,companion.bounds.y], [16,20]);
+  assert.deepEqual([companion.bounds.x,companion.bounds.y], [4,6]);
   assert.deepEqual(companion.sent,pet.sent);
   const guest = {sender:companion.webContents,senderFrame:companion.webContents.mainFrame};
   assert.deepEqual(await handlers.get('traceattention:sample')(guest), {status:'denied'});
@@ -71,7 +85,7 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   const moved = new Promise(resolve => companion.once('move',resolve));
   cursor = {x:1279,y:799};
   await moved;
-  assert.deepEqual([companion.bounds.x,companion.bounds.y],[1205,723]);
+  assert.deepEqual([companion.bounds.x,companion.bounds.y],[1236,756]);
   pet.webContents.emit('context-menu');
   const item = menuItems.find(i=>i.type==='checkbox');
   assert.equal(item.checked,true);
@@ -95,26 +109,38 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   assert.equal(panel.isVisible(), true);
   assert.equal(panel.options.parent, pet);
   assert.equal(panel.options.frame, false);
-  assert.deepEqual([pet.bounds.width,pet.bounds.height,panel.bounds.width,panel.bounds.height], [162,168,268,250]);
-  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [559,630,506,380]);
+  assert.deepEqual([pet.bounds.width,pet.bounds.height,panel.bounds.width,panel.bounds.height], [108,112,268,250]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [586,686,506,436]);
   area = {...area, height:760};
   screen.emit('display-metrics-changed');
-  assert.deepEqual([pet.bounds.y,panel.bounds.y], [590,340]);
+  assert.deepEqual([pet.bounds.y,panel.bounds.y], [646,396]);
   area = {...area, height:800};
   screen.emit('display-metrics-changed');
-  listeners.get('traceattention:dragStart')(sender);
+  listeners.get('traceattention:dragStart')(sender,0.5,0.5);
+  cursor = {x:490,y:390};
+  listeners.get('traceattention:dragMove')(sender, cursor.x, cursor.y);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y], [436,334]);
+  assert.equal(panel.isVisible(),true);
+  assert.deepEqual([panel.bounds.x,panel.bounds.y], [356,446]);
+  // Follow the pointer across the seam even while most of the cat would still overlap the old screen.
+  const primary = area;
+  const secondary = {...area,x:-1280};
+  screen.getDisplayNearestPoint = point => ({workArea:point.x < 0 ? secondary : primary});
+  cursor = {x:-1,y:390};
+  listeners.get('traceattention:dragMove')(sender, cursor.x, cursor.y);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y],[-108,334,-268,446]);
   cursor = {x:4000,y:4000};
-  listeners.get('traceattention:dragMove')(sender);
-  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [1118,632,1012,382]);
+  listeners.get('traceattention:dragMove')(sender, cursor.x, cursor.y);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [1172,688,1012,438]);
   listeners.get('traceattention:dragEnd')(sender);
   cursor = {x:-4000,y:-4000};
-  listeners.get('traceattention:dragMove')(sender);
-  assert.equal(pet.bounds.x,1118);
+  listeners.get('traceattention:dragMove')(sender, cursor.x, cursor.y);
+  assert.equal(pet.bounds.x,1172);
   area = {x:-1280,y:0,width:1280,height:800};
   screen.emit('display-removed');
-  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [-162,632,-268,382]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [-108,688,-268,438]);
   app.emit('second-instance');
-  assert.deepEqual([pet.bounds.x,pet.bounds.y], [-162,632]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y], [-108,688]);
   handlers.get('traceattention:hidePanel')(sender);
   assert.equal(panel.isVisible(),true);
   open(sender);
@@ -159,13 +185,100 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   await invoke('clearTarget');
   assert.equal((await invoke('lockSwitchOrigin',first.targetToken)).status,'unavailable');
   assert.equal((await invoke('restoreTarget',second.targetToken)).status,'unavailable');
+  await t.test('vision IPC accepts only the trusted panel and binds consent to the previewed display',async sub=>{
+    let clock=Date.now();
+    sub.mock.method(Date,'now',()=>clock);
+    for(const name of ['visionStatus','visionConfigure','visionStart','visionStop','visionAnalyze','visionClear']){
+      for(const outsider of [sender,guest,{...panelSender,senderFrame:{url:panelSender.senderFrame.url}}]){
+        assert.deepEqual(await handlers.get('traceattention:'+name)(outsider,{}),{status:'denied'});
+      }
+    }
+    panel.show();
+    const preview=await invoke('visionConfigure',{expectedRevision:0});
+    assert.equal(preview.displayId,'11');
+    displayId=12;
+    const task={goal:'fixture',step:'step',displayId:preview.displayId,expectedRevision:preview.revision};
+    const changed=await invoke('visionStart',task);
+    assert.equal(changed.status,'display_changed');
+    assert.equal(activeDisplay,'');
+    task.displayId=changed.displayId;
+    for(const reason of ['lock-screen','suspend','display-removed']){
+      assert.equal((await invoke('visionStart',task)).status,'ok');
+      assert.equal(pet.sent.at(-1)[1].visionActive,true);
+      assert.deepEqual(companion.sent.at(-1),pet.sent.at(-1));
+      screen.emit('display-removed',{}, {id:99});
+      assert.equal(activeDisplay,'12');
+      if(reason==='display-removed')screen.emit(reason,{}, {id:12});
+      else powerMonitor.emit(reason);
+      assert.equal(activeDisplay,'');
+      assert.equal(Boolean(pet.sent.at(-1)[1].visionActive),false);
+      assert.deepEqual(companion.sent.at(-1),pet.sent.at(-1));
+      assert.equal(panel.sent.at(-1)[0],'traceattention:visionStopped');
+    }
+    await invoke('visionStart',task);
+    panel.hide();
+    // The compositor gets a short grace period after a private window disappears.
+    assert.equal((await invoke('visionAnalyze')).status,'panel_open');
+    clock+=1000;
+    for(const open of [()=>panel.show(),()=>invoke('openRecords')]){
+      const flight=invoke('visionAnalyze');
+      assert.equal(typeof finishFrame,'function');
+      await open();
+      assert.deepEqual(await flight,{status:'panel_open'});
+      assert.deepEqual(await invoke('visionAnalyze'),{status:'panel_open'});
+      if(panel.isVisible()){
+        panel.hide();
+        clock+=1000;
+      }
+    }
+    await invoke('visionStop');
+  });
   const records = handlers.get('traceattention:openRecords');
   assert.deepEqual(await records(panelSender),{status:'ok'});
   const recordWindow=windows.at(-1);
   assert.match(recordWindow.webContents.mainFrame.url,/attention\/records.html$/);
-  assert.equal(recordWindow.options.webPreferences.preload,undefined);
+  assert.equal(path.basename(recordWindow.options.webPreferences.preload),'records-settings-preload.cjs');
+  await t.test('records settings require the visible, exact main frame and a matching revision', async()=>{
+    const actor = {sender:recordWindow.webContents,senderFrame:recordWindow.webContents.mainFrame};
+    const send = (name,input,who=actor)=>handlers.get('traceattention:'+name)(who,input);
+    const initial = await send('visionStatus');
+    for(const name of ['visionStart','visionStop','visionAnalyze','sample','restoreTarget']){
+      assert.deepEqual(await send(name,{}),{status:'denied'});
+    }
+    assert.deepEqual(await send('visionStatus',{}, {...actor,senderFrame:{url:actor.senderFrame.url}}),{status:'denied'});
+    const url=actor.senderFrame.url;
+    actor.senderFrame.url=url+'?wrong';
+    assert.deepEqual(await send('visionStatus'),{status:'denied'});
+    actor.senderFrame.url=url;
+    recordWindow.hide();
+    assert.deepEqual(await send('visionClear',{expectedRevision:initial.revision}),{status:'panel_closed'});
+    recordWindow.show();panel.show();
+    const task={goal:'test',step:'test',displayId:initial.displayId,expectedRevision:initial.revision};
+    assert.equal((await invoke('visionStart',task)).status,'ok');
+    const cleared=await send('visionClear',{expectedRevision:initial.revision});
+    assert.equal(cleared.configured,false);assert.equal(cleared.active,false);
+    assert.equal(cleared.revision,initial.revision+1);
+    assert.equal(panel.sent.at(-1)[0],'traceattention:visionStopped');
+    for(const name of ['visionStart','visionConfigure','visionClear']){
+      const stale=await invoke(name,task);
+      assert.equal(stale.status,'config_changed');assert.equal(stale.revision,cleared.revision);
+    }
+    assert.equal((await send('visionConfigure',{})).status,'config_changed');
+    const stopped=panel.sent.filter(([name])=>name==='traceattention:visionStopped').length;
+    const next=await send('visionConfigure',{expectedRevision:cleared.revision});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(next.revision,cleared.revision+1);
+    for(const win of [panel,recordWindow])assert.deepEqual(win.sent.at(-1),['traceattention:visionConfigChanged',next.revision]);
+    assert.equal(panel.sent.filter(([name])=>name==='traceattention:visionStopped').length,stopped);
+    panel.hide();
+  });
+  const navigations=()=>recordWindow.sent.filter(([name])=>name==='traceattention:showRecords');
+  assert(navigations().length>=1);
+  const priorNavigations=navigations().length;
   const windowCount=windows.length;
   await records(panelSender);
+  assert.equal(navigations().length,priorNavigations+1);
+  assert.deepEqual(navigations().at(-1),['traceattention:showRecords']);
   app.emit('second-instance',{},['--study-demo']);
   assert.equal(windows.length,windowCount);
   const publish = handlers.get('traceattention:publishStatus');
@@ -175,6 +288,11 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   publish({...panelSender, senderFrame:{}}, status);
   publish(panelSender, {...status, state:'private title'});
   assert.equal(sent.length, prior);
+  for (const reaction of ['distracted','disconnected','private text']) {
+    publish(panelSender, {...status, reaction});
+    assert.deepEqual(companion.sent.at(-1),pet.sent.at(-1));
+    assert.equal(pet.sent.at(-1)[1].reaction,reaction==='private text'?undefined:reaction);
+  }
   for (const [reminder, input, expected] of [[true,'timed','timed'],[true,'private title',null],[false,'activity',null],[true,'activity','activity']]) {
     publish(panelSender, {...status, reminder, reminderReason:input});
     assert.deepEqual(companion.sent.at(-1),pet.sent.at(-1));
@@ -199,9 +317,33 @@ test('docks on the usable side of the system bar across display layouts', () => 
   function point(x,y,width,height,platform='win32') {
     return dockPosition({bounds,workArea:{x,y,width,height}},platform);
   }
-  assert.deepEqual(point(-1280,24,1280,720,'darwin'), {x:-721,y:576});
-  assert.deepEqual(point(-1280,40,1280,760), {x:-721,y:40});
-  assert.deepEqual(point(-1240,24,1240,776,'darwin'), {x:-1240,y:328});
-  assert.deepEqual(point(-1280,0,1240,800), {x:-202,y:316});
-  assert.deepEqual(point(-1280,24,1280,776,'darwin'), {x:-721,y:630});
+  assert.deepEqual(point(-1280,24,1280,720,'darwin'), {x:-694,y:632});
+  assert.deepEqual(point(-1280,40,1280,760), {x:-694,y:40});
+  assert.deepEqual(point(-1240,24,1240,776,'darwin'), {x:-1240,y:356});
+  assert.deepEqual(point(-1280,0,1240,800), {x:-148,y:344});
+  assert.deepEqual(point(-1280,24,1280,776,'darwin'), {x:-694,y:686});
+});
+
+test('records preload exposes only configuration operations and sends revision-only notifications',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const bus=new EventEmitter();
+  let api;
+  bus.invoke=(name,payload)=>({name,payload});
+  const source=fs.readFileSync(require.resolve('../backend/services/system/routes/records-settings-preload.cjs'),'utf8');
+  vm.runInNewContext(source,{require(name){
+    assert.equal(name,'electron');
+    return {ipcRenderer:bus,contextBridge:{exposeInMainWorld(name,value){
+      assert.equal(name,'traceattentionSettings');api=value;
+    }}};
+  }});
+  assert.deepEqual(Object.keys(api).sort(),['onShowRecords','onVisionConfigChanged','visionClear','visionConfigure','visionStatus']);
+  const command=api.visionConfigure({expectedRevision:2,goal:'ignored'});
+  assert.equal(command.name,'traceattention:visionConfigure');assert.equal(command.payload.expectedRevision,2);
+  assert.ok(!Object.hasOwn(command.payload,'goal'));
+  assert.equal(api.visionClear({expectedRevision:3}).payload.expectedRevision,3);
+  const notifications=[];
+  const unsubscribe=api.onVisionConfigChanged((...args)=>notifications.push(args));
+  bus.emit('traceattention:visionConfigChanged',{privateSender:true},4);
+  unsubscribe();bus.emit('traceattention:visionConfigChanged',{},5);
+  assert.deepEqual(notifications,[[4]]);
 });

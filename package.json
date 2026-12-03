@@ -1,8 +1,8 @@
 {
   "name": "traceattention",
   "productName": "TraceAttention",
-  "version": "2.4.0",
-  "description": "由桌面小猫陪伴的任务、注意力检查与回顾插件",
+  "version": "2.5.3",
+  "description": "黑猫桌宠陪你拆解任务、核对当前步骤并回顾本轮进展。",
   "main": "backend/services/system/api/main.js",
   "scripts": {
     "start": "electron .",
@@ -10,33 +10,27 @@
     "build": "electron-builder --win",
     "build:portable": "electron-builder --win portable",
     "build:all": "electron-builder --win --x64",
-    "menu:hide": "node toggle-menu.js hide",
-    "menu:minimal": "node toggle-menu.js minimal",
-    "menu:custom": "node toggle-menu.js custom",
+    "menu:hide": "node scripts/toggle-menu.js hide",
+    "menu:minimal": "node scripts/toggle-menu.js minimal",
+    "menu:custom": "node scripts/toggle-menu.js custom",
     "records": "electron . --records",
     "study": "electron . --records",
     "classic": "electron . --classic",
-    "test:study": "node --test test/study-engine.test.cjs test/study-windows.test.cjs test/study-preload.test.cjs test/study-content.test.cjs test/study-ai.test.cjs test/study-ai-engine.test.cjs test/study-ai-ipc.test.cjs test/study-cases.test.cjs test/study-focus.test.cjs test/study-onboarding.test.cjs",
-    "test:ai": "node --test test/study-ai.test.cjs test/study-ai-engine.test.cjs test/study-ai-ipc.test.cjs",
-    "test:cases": "node --test test/study-cases.test.cjs",
     "build:mac": "sh scripts/build-macos.sh",
     "start:mac": "open \"dist/TraceAttention Native.app\"",
     "test": "node --test",
     "build:electron:mac": "sh scripts/build-electron-macos.sh"
   },
   "keywords": [
-    "ai",
     "desktop-pet",
-    "deepseek",
-    "gemini",
-    "vision",
-    "mcp",
-    "function-calling"
+    "attention",
+    "task-tracking",
+    "electron"
   ],
   "author": {
-    "name": "齐匀升",
-    "email": "qiyunsheng919@gmail.com",
-    "url": "https://github.com/JianguSheng"
+    "name": "Zhang-Raven",
+    "email": "zrw.raven@gmail.com",
+    "url": "https://github.com/Zhang-Raven"
   },
   "license": "MIT",
   "devDependencies": {
@@ -47,7 +41,6 @@
     "@modelcontextprotocol/sdk": "^1.25.1",
     "axios": "^1.6.0",
     "electron-store": "^8.1.0",
-    "express": "^4.18.2",
     "https-proxy-agent": "^7.0.6"
   },
   "build": {
@@ -59,9 +52,6 @@
     "files": [
       "package.json",
       "frontend/**/*",
-      "!frontend/pages/study-panel/**",
-      "!frontend/pages/learning-pet/**",
-      "!frontend/components/art.js",
       "node_modules/**/*",
       "!node_modules/.cache/**",
       "!**/*.md",
@@ -69,10 +59,6 @@
       "!**/*.map",
       "LICENSE",
       "backend/services/**/*",
-      "!backend/services/learning/**",
-      "!backend/services/system/api/host.cjs",
-      "!backend/services/system/api/windows.cjs",
-      "backend/config/**/*",
       "plugins/**/*"
     ],
     "win": {

@@ -22,7 +22,7 @@ const AttentionSession = (() => {
     if (!Object.hasOwn(modes, mode) || !goal.trim() || !step.trim()) throw Error('请填写目标和下一步。');
     return {mode, goal: goal.trim(), step: step.trim(), success: success.trim(), items, queue: [...queue], skipped: [],
       started: now, previous: '', branches: items.filter(item => item.group === '旁支').map(item => item.raw),
-      completed: [], recall: '', clue: '', corrections: [], progress: '', checks: [], reminderLog: [], reminders: {timed:0, activity:0, answered:0}, settings:{minutes:0, sustained:false}, activity: emptyActivity()};
+      completed: [], recall: '', clue: '', corrections: [], progress: '', checks: [], reminderLog: [], reminders: {timed:0, activity:0, answered:0}, settings:{minutes:0, sustained:false}, vision: visionCounts(), activity: emptyActivity()};
   }
 
   function completeStep(session, next, skipCount=0) {
@@ -35,7 +35,7 @@ const AttentionSession = (() => {
 
   function anchor(session, previous, next, now = Date.now()) {
     if (!next.trim()) throw Error('请写下回来时要做的第一步。');
-    return {...session, previous: previous.trim(), step: next.trim(), saved: now};
+    return {...session, vision:visionCounts(session.vision), previous: previous.trim(), step: next.trim(), saved: now};
   }
 
   // Only confirmed task structure belongs in crash recovery. Raw inbox entries,
@@ -89,12 +89,20 @@ const AttentionSession = (() => {
     return data;
   }
 
+  function visionCounts(source) {
+    const counts={samples:0, aligned:0, mixed:0, off_task:0, uncertain:0, errors:0};
+    for (const key of Object.keys(counts)) {
+      if (Number.isSafeInteger(source?.[key]) && source[key]>=0) counts[key]=source[key];
+    }
+    return counts;
+  }
+
   function emptyActivity() {
     return {attempts: 0, valid: 0, switches: 0, workbench: 0};
   }
 
   function restore(anchor) {
-    return {...structuredClone(anchor), queue:[...(anchor.queue || [])], skipped:[...(anchor.skipped || [])], activity: {...emptyActivity(), ...anchor.activity},
+    return {...structuredClone(anchor), vision:visionCounts(anchor.vision), queue:[...(anchor.queue || [])], skipped:[...(anchor.skipped || [])], activity: {...emptyActivity(), ...anchor.activity},
       reminderLog: structuredClone(anchor.reminderLog || []),
       reminders: {timed:0, activity:0, answered:0, ...anchor.reminders},
       settings: {minutes:0, sustained:false, ...anchor.settings},
@@ -117,8 +125,8 @@ const AttentionSession = (() => {
   }
 
   function recordReminder(session, reason, now=Date.now()) {
-    if (!['timed','activity'].includes(reason)) return;
-    session.reminders[reason]++;
+    if (!['timed','activity','visual'].includes(reason)) return;
+    session.reminders[reason]=(session.reminders[reason] || 0)+1;
     session.reminderLog.push({reason, triggeredAt:now, answeredAt:null});
   }
 
@@ -134,7 +142,7 @@ const AttentionSession = (() => {
     return {saved: now, goal: session.goal, mode: modes[session.mode].name, progress: session.progress,
       notes, completed: [...session.completed], recall: session.recall, branches: [...session.branches],
       success: session.success, corrections: [...session.corrections], checks: [...session.checks],
-      queue: [...session.queue], skipped:[...session.skipped], step: session.step, activity: {...session.activity}, reminders: {...session.reminders}, reminderLog: structuredClone(session.reminderLog)};
+      queue: [...session.queue], skipped:[...session.skipped], step: session.step, vision:visionCounts(session.vision), activity: {...session.activity}, reminders: {...session.reminders}, reminderLog: structuredClone(session.reminderLog)};
   }
 
   // A candidate begins only after a real switch. Gaps greater than two samples

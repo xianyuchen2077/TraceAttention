@@ -1,0 +1,43 @@
+:root {
+  color-scheme: light;
+  --ink: #11110f;
+  --paper: #faf9f5;
+  --surface: #fffefa;
+  --muted: #65615a;
+  --line: #d6d2c9;
+  --control-line: #9b978d;
+  --lemon: #fff394;
+  --blush: #f6caba;
+  --focus-ring: #8a512d;
+  color: var(--ink);
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, input, select, textarea { color: inherit; font: inherit; }
+button, summary { cursor: pointer; }
+button:disabled { cursor: default; opacity: .55; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+::selection { background: var(--blush); color: var(--ink); }
+
+/* The two lemon rings and off-centre highlights echo the cat at icon sizes. */
+.cat-eyes {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .14em;
+  color: var(--lemon);
+}
+.cat-eyes::before, .cat-eyes::after {
+  content: "";
+  box-sizing: border-box;
+  width: .94em;
+  height: 1em;
+  border: .13em solid currentColor;
+  border-radius: 49% 52% 48% 53%;
+  background: radial-gradient(ellipse at 29% 23%, white 0 22%, transparent 27%), var(--ink);
+}
+.cat-eyes::after { transform: rotate(7deg) translateY(.04em); }
+
+#api-destination, #vision-destination { display: block; overflow-wrap: anywhere; color: var(--muted); }

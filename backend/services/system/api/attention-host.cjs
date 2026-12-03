@@ -4,6 +4,9 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {randomUUID} = require('node:crypto');
 const { createMacActivity } = require('../../focus/api/mac-activity.cjs');
+const { createScreenVision } = require('../../focus/api/screen-vision.cjs');
+
+const petSize = {width:108, height:112};
 
 // Electron reports display and work-area rectangles in device-independent pixels.
 function dockPosition(display, platform = process.platform) {
@@ -12,15 +15,15 @@ function dockPosition(display, platform = process.platform) {
   const bottom = bounds.y + bounds.height - area.y - area.height;
   const top = platform === 'darwin' ? 0 : area.y - bounds.y; // macOS menu bar is independent of the Dock.
   const inset = Math.max(left, right, top, bottom);
-  const x = Math.round(area.x + (area.width - 162) / 2);
-  const y = Math.round(area.y + (area.height - 168) / 2);
+  const x = Math.round(area.x + (area.width - petSize.width) / 2);
+  const y = Math.round(area.y + (area.height - petSize.height) / 2);
   if (inset > 0 && left === inset) return {x:area.x, y};
-  if (inset > 0 && right === inset) return {x:area.x + area.width - 162, y};
+  if (inset > 0 && right === inset) return {x:area.x + area.width - petSize.width, y};
   if (inset > 0 && top === inset) return {x, y:area.y};
-  return {x, y:area.y + area.height - 168 - (inset === 0 ? 2 : 0)};
+  return {x, y:area.y + area.height - petSize.height - (inset === 0 ? 2 : 0)};
 }
 
-async function startAttention(electron, {activity = process.platform === 'win32' ? require('../../focus/api/windows-activity.cjs') : createMacActivity(electron)} = {}) {
+async function startAttention(electron, {activity = process.platform === 'win32' ? require('../../focus/api/windows-activity.cjs') : createMacActivity(electron), makeVision = createScreenVision} = {}) {
   const { app, BrowserWindow, screen, ipcMain } = electron;
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   await app.whenReady();
@@ -33,6 +36,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     if (!file.startsWith(path.join(root, 'frontend/pages') + path.sep) || path.extname(file) !== '.html') throw Error('插件入口无效');
     files[role] = file;
   }
+  files.records = path.join(root,'frontend/pages/attention/records.html');
   const windows = {};
   let drag, quitting = false, tickTimer;
   let petStatus = {state: 'idle', reminder: false, reminderReason: null};
@@ -44,7 +48,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   }
   function create(role, options) {
     const win = new BrowserWindow({ ...options, show: false, autoHideMenuBar: true, webPreferences: {
-      ...(role === 'records' ? {} : {preload:path.join(__dirname, 'attention-preload.cjs')}), sandbox: true, contextIsolation: true,
+      preload:path.join(__dirname, '../routes', role === 'records' ? 'records-settings-preload.cjs' : 'attention-preload.cjs'), sandbox: true, contextIsolation: true,
       nodeIntegration: false, backgroundThrottling: role !== 'panel'
     } });
     windows[role] = win;
@@ -54,14 +58,29 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     return win;
   }
   let docked = true;
-  const pet = create('pet', { width: 162, height: 168, ...dockPosition(screen.getPrimaryDisplay()),
-    transparent: true, frame: false, alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false });
+  const pet = create('pet', { ...petSize, ...dockPosition(screen.getPrimaryDisplay()),
+    transparent: true, frame: false, alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false,
+    acceptFirstMouse: true });
   pet.setAlwaysOnTop(true, 'floating');
   if (process.platform === 'darwin') pet.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   const panel = create('panel', { width: 268, height: 250, title: 'TraceAttention', parent: pet,
     frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     alwaysOnTop: true, skipTaskbar: true });
-  const companion = create('companion', {width:58, height:56, transparent:true, frame:false,
+  const petDisplay = () => screen.getDisplayMatching(pet.getBounds());
+  let privateWindowHiddenAt = -Infinity;
+  const vision = makeVision(electron, {
+    getDisplay: petDisplay,
+    canCapture: () => !quitting && !panel.isVisible() && !windows.records?.isVisible() &&
+      Date.now() - privateWindowHiddenAt >= 750
+  });
+  function protectWindow(win) {
+    const hidden = () => { privateWindowHiddenAt = Date.now(); };
+    win.on('show', () => vision.cancelFrame());
+    win.on('hide', hidden);
+    win.on('closed', hidden);
+  }
+  protectWindow(panel);
+  const companion = create('companion', {width:39, height:37, transparent:true, frame:false,
     focusable:false, skipTaskbar:true, alwaysOnTop:true, resizable:false, hasShadow:false});
   companion.setIgnoreMouseEvents(true);
   companion.setAlwaysOnTop(true, 'floating');
@@ -76,8 +95,8 @@ async function startAttention(electron, {activity = process.platform === 'win32'
       const position = value + gap + size <= end ? value + gap : value - gap - size;
       return Math.max(start, Math.min(position, end - size));
     }
-    const x = offset(point.x, area.x, area.width, bounds.width, 16);
-    const y = offset(point.y, area.y, area.height, bounds.height, 20);
+    const x = offset(point.x, area.x, area.width, bounds.width, 4);
+    const y = offset(point.y, area.y, area.height, bounds.height, 6);
     if (bounds.x !== x || bounds.y !== y) companion.setPosition(x, y);
   }
   function stopFollowing() {
@@ -96,16 +115,36 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     pet.webContents.send('traceattention:status', petStatus);
     windows.companion?.webContents.send('traceattention:status', petStatus);
   }
+  function updateVisionBadge() {
+    const active = vision.status().active;
+    if (Boolean(petStatus.visionActive) === active) return;
+    if (active) petStatus.visionActive = true;
+    else delete petStatus.visionActive;
+    broadcastStatus();
+  }
+  function interruptVision() {
+    if (!vision.status().active) return;
+    vision.stop();
+    updateVisionBadge();
+    if (!panel.webContents.isDestroyed?.()) panel.webContents.send('traceattention:visionStopped');
+  }
+  electron.powerMonitor?.on('lock-screen', interruptVision);
+  electron.powerMonitor?.on('suspend', interruptVision);
+  screen.on('display-removed', (_event, display) => {
+    if (display && String(display.id) === vision.status().displayId) interruptVision();
+  });
+  panel.webContents.on('render-process-gone', interruptVision);
+  panel.webContents.on('did-start-loading', interruptVision);
   panel.on('close', event => { if (!quitting) { event.preventDefault(); panel.hide(); } });
-  app.on('before-quit', () => { quitting = true; clearInterval(tickTimer); stopFollowing(); });
+  app.on('before-quit', () => { quitting = true; vision.clear(); clearInterval(tickTimer); stopFollowing(); });
   pet.on('closed', () => { if (!quitting) app.quit(); });
   let aligning = false;
-  function align(position = pet.getBounds()) {
+  function align(position = pet.getBounds(), targetDisplay) {
     if (aligning) return;
     aligning = true;
     try {
       const bounds = pet.getBounds();
-      const display = screen.getDisplayMatching({...bounds, ...position}).workArea;
+      const display = (targetDisplay || screen.getDisplayMatching({...bounds, ...position})).workArea;
       const clamp = (v, min, max) => Math.round(Math.max(min, Math.min(max, v)));
       const panelBounds = panel.getBounds();
       const x = clamp(position.x, display.x, display.x + display.width - bounds.width);
@@ -133,13 +172,21 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     { label: '退出', click: () => app.quit() }
   ]).popup({ window: pet }));
   function wantsRecords(args = []) { return args.includes('--records') || args.includes('--study-demo'); }
+  let recordsLoad;
   async function openRecords() {
     let win = windows.records;
     if (!win) {
       win = create('records', {title:'任务记录 · TraceAttention',width:700,height:600});
-      try { await win.loadFile(path.join(root,'frontend/pages/attention/records.html')); }
-      catch { win.close(); return {status:'unavailable'}; }
+      protectWindow(win);
+      recordsLoad = win.loadFile(files.records);
     }
+    try { await recordsLoad; }
+    catch {
+      if (windows.records === win && !win.isDestroyed?.()) win.close();
+      return {status:'unavailable'};
+    }
+    if (windows.records !== win || win.isDestroyed?.()) return {status:'unavailable'};
+    if (win.webContents.mainFrame.url === pathToFileURL(files.records).href) win.webContents.send('traceattention:showRecords');
     if (win.isMinimized?.()) win.restore();
     win.show();
     win.focus();
@@ -151,6 +198,62 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     if (!owned(event, 'panel')) return {status:'denied'};
     return process.platform === 'darwin' ? activity.permissionStatus() : {status:'unavailable'};
   });
+  let revision = 0;
+  function visionStatus() {
+    const state = vision.status();
+    if (state.active) return {...state, revision};
+    const display = petDisplay();
+    return {...state, display:display.label || '显示器 ' + display.id, displayId:String(display.id), revision};
+  }
+  function changedConfiguration(action, input) {
+    const wasActive = vision.status().active;
+    const result = action(input);
+    if (result.status !== 'ok') return result;
+    revision++;
+    if (wasActive) {
+      if (vision.status().active) vision.stop();
+      panel.webContents.send('traceattention:visionStopped');
+    }
+    const changedRevision = revision;
+    // Deliver notifications after the invoking window receives its new revision.
+    setImmediate(() => {
+      for (const role of ['panel','records']) {
+        const contents = windows[role]?.webContents;
+        if (contents && !contents.isDestroyed?.() && contents.mainFrame?.url === pathToFileURL(files[role]).href)
+          contents.send('traceattention:visionConfigChanged', changedRevision);
+      }
+    });
+    return {status:'ok', ...visionStatus()};
+  }
+  const visionActions = {
+    visionStatus,
+    visionConfigure: input => changedConfiguration(vision.configure, input),
+    visionClear: () => changedConfiguration(vision.clear),
+    visionStart(task) {
+      const preview = visionStatus();
+      if (task?.displayId !== preview.displayId) {
+        return {status:'display_changed', display:preview.display, displayId:preview.displayId};
+      }
+      return vision.start(task);
+    },
+    visionAnalyze: () => vision.analyze(),
+    visionStop: () => vision.stop()
+  };
+  const sharedActions = new Set(['visionStatus','visionConfigure','visionClear']);
+  const guardedActions = new Set(['visionConfigure','visionClear','visionStart']);
+  for (const [name, action] of Object.entries(visionActions)) {
+    ipcMain.handle('traceattention:' + name, async (event, input) => {
+      const role = owned(event,'panel') ? 'panel' : sharedActions.has(name) && owned(event,'records') ? 'records' : null;
+      if (!role) return {status:'denied'};
+      if (guardedActions.has(name)) {
+        if (!windows[role].isVisible()) return {status:'panel_closed'};
+        if (input?.expectedRevision !== revision) return {status:'config_changed', ...visionStatus()};
+      }
+      const result = await action(input);
+      updateVisionBadge();
+      return result;
+    });
+  }
   ipcMain.handle('traceattention:revealCurrentApp', event => {
     if (!owned(event, 'panel')) return {status:'denied'};
     if (process.platform !== 'darwin') return {status:'unavailable'};
@@ -228,7 +331,9 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   ipcMain.handle('traceattention:publishStatus', (event, payload) => {
     if (!owned(event, 'panel') || !states.has(payload?.state) || typeof payload.reminder !== 'boolean') return;
     petStatus = {state: payload.state, reminder: payload.reminder,
-      reminderReason: payload.reminder && ['timed', 'activity'].includes(payload.reminderReason) ? payload.reminderReason : null};
+      reminderReason: payload.reminder && ['timed', 'activity', 'visual'].includes(payload.reminderReason) ? payload.reminderReason : null,
+      ...(['distracted','disconnected'].includes(payload.reaction) ? {reaction:payload.reaction} : {}),
+      ...(vision.status().active ? {visionActive:true} : {})};
     broadcastStatus();
   });
   ipcMain.handle('traceattention:setTickEnabled', (event, enabled) => {
@@ -244,14 +349,18 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   });
   ipcMain.handle('traceattention:hidePanel', event => { if (owned(event, 'panel')) panel.hide(); });
   ipcMain.handle('traceattention:openRecords', event => owned(event,'panel') ? openRecords() : {status:'denied'});
-  ipcMain.on('traceattention:dragStart', event => {
-    if (owned(event, 'pet')) drag = { point: screen.getCursorScreenPoint(), bounds: pet.getBounds() };
+  ipcMain.on('traceattention:dragStart', (event, x, y) => {
+    if (!owned(event, 'pet') || ![x,y].every(v => Number.isFinite(v) && v >= 0 && v <= 1)) return;
+    const bounds = pet.getBounds();
+    drag = {x: x * bounds.width, y: y * bounds.height};
   });
-  ipcMain.on('traceattention:dragMove', event => {
+  ipcMain.on('traceattention:dragMove', (event, x, y) => {
     if (!owned(event, 'pet') || !drag) return;
-    const point = screen.getCursorScreenPoint();
-    if (point.x !== drag.point.x || point.y !== drag.point.y) docked = false;
-    align({x: drag.bounds.x + point.x - drag.point.x, y: drag.bounds.y + point.y - drag.point.y});
+    // Use the coordinates of this event. The live cursor can already have moved after release.
+    if (![x,y].every(v => Number.isFinite(v) && Math.abs(v) < 2147483647)) return;
+    const point = {x: Math.round(x), y: Math.round(y)};
+    docked = false;
+    align({x: point.x - drag.x, y: point.y - drag.y}, screen.getDisplayNearestPoint(point));
   });
   ipcMain.on('traceattention:dragEnd', event => { if (owned(event, 'pet')) drag = null; });
   await Promise.all([pet.loadFile(files.pet), panel.loadFile(files.panel),

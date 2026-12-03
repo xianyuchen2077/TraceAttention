@@ -119,6 +119,19 @@ test('宿主时钟和页面时钟同时触发只提醒一次，打开并回应�
   await handlers.click({target:{closest:()=>({dataset:{action:'continuing'}})}});
   assert.equal(vm.runInContext('session.reminders.answered',sandbox),1);
   assert.equal(sent.at(-1).reminder,false);
+  assert.equal(sent.at(-1).reaction,undefined);
+  vm.runInContext("issueReminder('visual')",sandbox);
+  assert.equal(sent.at(-1).reminderReason,'visual');
+  assert.equal(sent.at(-1).reaction,undefined);
+  onOpen();
+  assert.match(element.innerHTML,/我刚走神了/);
+  await handlers.click({target:{closest:()=>({dataset:{action:'distracted'}})}});
+  assert.equal(sent.at(-1).reminder,false);
+  assert.equal(sent.at(-1).reaction,'distracted');
+  assert.equal(vm.runInContext('screen',sandbox),'work');
+  assert.equal(vm.runInContext('session.checks.length',sandbox),0);
+  now+=4001;onClock();
+  assert.equal(sent.at(-1).reaction,undefined);
   assert.doesNotMatch(JSON.stringify(sent),/PRIVATE/);
 });
 

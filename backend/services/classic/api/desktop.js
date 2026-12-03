@@ -775,7 +775,7 @@ ipcMain.handle('reset-all-proxy-keys', () => {
 // 获取预设模板配置
 ipcMain.handle('get-builtin-templates', () => {
   try {
-    const templatePath = path.join(__dirname, '../../../config', 'prompt-templates.json');
+    const templatePath = path.join(__dirname, '../objects/prompt-templates.json');
     if (fs.existsSync(templatePath)) {
       const content = fs.readFileSync(templatePath, 'utf-8');
       return JSON.parse(content);

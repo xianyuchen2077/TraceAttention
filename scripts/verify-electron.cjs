@@ -55,6 +55,8 @@ if (!process.versions.electron) {
     const pet = await wait(() => windowFor('/attention-pet/pet.html'), 25000, 'Pet did not load');
     const panel = await wait(() => windowFor('/attention/index.html'), 25000, 'Task card did not load');
     const companion = await wait(() => windowFor('/attention-pet/companion.html'), 25000, 'Cursor companion did not load');
+    assert.deepEqual(pet.getContentSize(), [108,112], 'Main cat logical size changed');
+    assert.deepEqual(companion.getContentSize(), [39,37], 'Cursor companion logical size changed');
     assert.equal(companion.isFocusable(), false, 'Cursor companion must not accept focus');
     assert.equal(ignoresMouse.get(companion), true, 'Cursor companion did not enable native mouse pass-through');
     const readCompanion = () => companion.webContents.executeJavaScript(`(() => {
@@ -124,8 +126,16 @@ if (!process.versions.electron) {
     await expectPose('timed');
     await catClick();
     await wait(() => panel.isVisible() && panelJS("!!document.querySelector('[data-action=continuing]')"), 3000, 'Reminder did not open check');
-    await panelJS("document.querySelector('[data-action=continuing]').click()");
-    await expectAnswered('timed');
+    await panelJS("document.querySelector('[data-action=distracted]').click()");
+    await wait(async () => {
+      const [main, mini] = await Promise.all([readPose(), readCompanion()]);
+      return main.badge === '刚刚走神' && main.image === 'distracted' && main.loaded &&
+        mini.pose === main.pose && mini.src === main.src && mini.loaded;
+    }, 3000, 'Both cats should react to an acknowledged distraction');
+    await wait(async () => {
+      const [main, mini] = await Promise.all([readPose(), readCompanion()]);
+      return main.pose === 'off' && mini.pose === 'off';
+    }, 7000, 'Cats did not return to their normal state after the reaction');
     await panelJS(`(() => {
       const click = action => document.querySelector('[data-action="'+action+'"]').click();
       click('work-menu'); click('end'); click('save-report'); click('reports');

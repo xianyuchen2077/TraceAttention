@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'">
+  <title>注意力小猫</title>
+  <link rel="stylesheet" href="pet.css">
+  <script src="pet.js" defer></script>
+</head>
+<body>
+  <button id="pet" type="button" data-pose="idle" aria-label="待开始 · 展开或收起任务卡" title="单击展开任务卡，按住猫身可拖动">
+    <img src="cat.svg#idle" alt="" draggable="false">
+    <span id="status" data-kind="idle" role="status" aria-atomic="true">待开始</span>
+  </button>
+</body>
+</html>

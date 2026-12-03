@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="19 14 266 246">
+  <title>黄眼圈的黑猫</title>
+  <desc>圆耳尖、短尾巴，坐着时两只小脚一上一下，露出粉色肉垫。用眼皮和视线表达任务状态。</desc>
+  <style>
+    .head { transform-origin: 170px 168px; animation: breathe 4s ease-in-out infinite; }
+    .tail { transform-origin: 93px 214px; animation: swish 3.6s ease-in-out infinite; }
+    .eyes { transform-origin: 173px 118px; animation: blink 6.4s linear infinite; }
+    .left-ear { transform-origin: 123px 96px; }
+    .right-ear { transform-origin: 227px 99px; }
+    .foot { animation: tap 1.45s ease-in-out infinite; }
+    .right-foot { animation-delay: -.725s; }
+
+    :is(#off, #paused):target ~ .cat .round-eyes { display: none; }
+    :is(#off, #paused):target ~ .cat .closed,
+    #waiting:target ~ .cat .lower-lids,
+    :is(#timed, #activity, #denied, #unavailable):target ~ .cat .upper-lids,
+    :is(#denied, #unavailable):target ~ .cat .question,
+    #distracted:target ~ .cat .angry-lids { display: inline; }
+
+    :is(#off, #paused):target ~ .cat .tail { animation-duration: 7s; }
+    :is(#off, #paused):target ~ .cat .foot { animation-duration: 3.2s; }
+    :is(#off, #paused):target ~ .cat .right-foot { animation-delay: -1.6s; }
+    #paused:target ~ .cat .head { animation: none; transform: translateY(3px); }
+    #waiting:target ~ .cat .left-ear { animation: listen 3.2s ease-in-out infinite; }
+    #sampling:target ~ .cat .right-ear { transform: rotate(3deg); }
+    #sampling:target ~ .cat .gaze { transform: translate(3px,1px); animation: scan 3.2s ease-in-out infinite; }
+
+    #denied:target ~ .cat .left-lid { display: none; }
+    #denied:target ~ .cat .right-lid { transform-origin: 210px 114px; transform: rotate(-12deg); }
+    #denied:target ~ .cat .left-ear { transform: rotate(-3deg); }
+    #unavailable:target ~ .cat .left-lid { transform: translateY(5px); }
+    #unavailable:target ~ .cat .right-lid { transform: translateY(-7px); }
+    #unavailable:target ~ .cat .head { transform: translateY(3px); animation: none; }
+    #distracted:target ~ .cat .left-ear { transform: rotate(-5deg); }
+    #distracted:target ~ .cat .right-ear { transform: rotate(5deg); }
+    #timed:target ~ .cat .right-foot { transform: translateY(-14px); animation: raise 2.8s ease-in-out infinite; }
+    #activity:target ~ .cat .right-foot { transform: translateY(-18px); animation: wave 1.4s ease-in-out infinite; }
+    #distracted:target ~ .cat .tail { animation-duration: .95s; }
+    #distracted:target ~ .cat .foot { animation-duration: .9s; }
+    #distracted:target ~ .cat .right-foot { animation-delay: -.45s; }
+
+    @keyframes breathe { 50% { transform: translateY(1.4px); } }
+    @keyframes swish { 50% { transform: rotate(6deg); } }
+    @keyframes blink { 0%, 61%, 65%, 100% { transform: scaleY(1); } 63% { transform: scaleY(.055); } }
+    @keyframes tap { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(8px); } }
+    @keyframes listen { 38%, 68% { transform: rotate(-3deg); } }
+    @keyframes scan { 12%, 95% { transform: translate(3px,1px); } 45%, 68% { transform: translate(7px,2px); } }
+    @keyframes raise { 60%, 82% { transform: translateY(5px); } }
+    @keyframes wave {
+      25%, 65% { transform: translateY(-22px); }
+      45%, 85% { transform: translateY(-8px); }
+    }
+    @media (prefers-reduced-motion: reduce) { .cat * { animation: none !important; } }
+  </style>
+  <defs>
+    <!-- The uneven pupil and upper-left glint leave a thicker crescent below each eye. -->
+    <path id="left-eye" d="M136 86c18-2 31 12 32 29 1 18-11 33-29 34-18 1-33-10-35-27-2-19 12-34 32-36Z"/>
+    <path id="right-eye" d="M209 89c19-1 33 12 33 29 1 18-12 33-30 33-18 1-32-10-33-28-2-18 11-32 30-34Z"/>
+    <clipPath id="eye-mask"><use xlink:href="#left-eye"/><use xlink:href="#right-eye"/></clipPath>
+    <g id="beans" fill="#f6ccbc">
+      <path d="M-4 2c.8-2.6 2-3.3 3.7-3.4C1.4-1.4 3.7.6 4 2.4c.3 2-1.1 3.4-3 3.3-1.3 0-2.5-.8-3.7-.5C-4.2 5.4-4.9 4-4 2Z"/>
+      <ellipse cx="-5.5" cy="-4.7" rx="2" ry="2.2" transform="rotate(-25 -5.5 -4.7)"/>
+      <ellipse cx=".3" cy="-6.7" rx="1.9" ry="2.3" transform="rotate(-9 .3 -6.7)"/>
+      <ellipse cx="6" cy="-4.1" rx="1.8" ry="2.1" transform="rotate(25 6 -4.1)"/>
+    </g>
+  </defs>
+
+  <g id="idle"/><g id="off"/><g id="waiting"/><g id="sampling"/><g id="paused"/>
+  <g id="denied"/><g id="unavailable"/><g id="timed"/><g id="activity"/><g id="distracted"/>
+
+  <g class="cat" fill="#010101">
+    <path class="tail" d="M94 196c-14 2-26 1-38 1-6 0-12-2-17 0-7 1-10 6-9 12 1 8 10 12 19 13 13 2 27 3 43 0Z"/>
+    <path d="M96 143c-10 10-18 26-19 47-2 21 8 41 27 49 10 4 25 4 42 4l66 .4c16 .2 32-4 37-18 2-8-2-15-2-24l2-49Z"/>
+    <g class="head">
+      <g class="upright-ears">
+        <path class="left-ear" d="M84 96c5-17 7-32 17-48 8-13 16-22 27-23 13-1 24 13 32 26l15 24 7 27-91 23Z"/>
+        <path class="right-ear" d="M175 75c7-17 17-33 28-43 7-6 14-8 21-7 13 .4 20 14 25 29 5 15 8 31 10 47l-6 25-88-18Z"/>
+      </g>
+      <path d="M83 168c-9-8-13-23-14-36-.4-14 6-25 15-36 18-19 52-26 91-21 35-4 68 7 84 26
+        8 12 13 25 13 41 .4 19-9 37-26 45 -11 6-27 7-43 7l-68-1c-21 0-41-7-52-25Z"/>
+      <g class="eyes">
+        <g class="round-eyes">
+          <g fill="#fdf995"><use xlink:href="#left-eye"/><use xlink:href="#right-eye"/></g>
+          <g clip-path="url(#eye-mask)">
+            <g class="gaze">
+              <path d="M136 90c15-1 26 9 27 24 1 15-9 27-24 27-15 1-27-9-29-23-2-14 10-27 26-28Z"/>
+              <path d="M207 93c14-1 26 10 27 24 2 14-8 27-22 28-15 1-27-9-28-22-2-15 7-28 23-30Z"/>
+              <g fill="#fff">
+                <path d="M127 91c5-1 9 3 9 9 0 9-8 18-16 19-6 .5-11-2-11-8-.2-8 10-19 18-20Z"/>
+                <path d="M201 94c5-1 9 4 8 10 0 8-8 16-15 17-6 0-10-3-10-8 0-8 9-18 17-19Z"/>
+              </g>
+            </g>
+          </g>
+        </g>
+        <!-- Ink lids cover the original round eyes, pupils and highlights together. -->
+        <g>
+          <path class="lower-lids" display="none" d="M98 126q36-4 76 0v30H98Zm78 2q35-4 71 0v29h-71Z"/>
+          <g class="upper-lids" display="none">
+            <path class="left-lid" d="M98 78h75v35q-36-1-75 0Z"/>
+            <path class="right-lid" d="M174 84h74v31q-37-1-74 0Z"/>
+          </g>
+          <g class="angry-lids" display="none">
+            <path d="M98 84h76v46l-76-37Zm77 0h73v8l-73 39Z"/>
+            <path d="m98 93 76 37m1 1 73-39" fill="none" stroke="#fdf995" stroke-width="3.5" clip-path="url(#eye-mask)"/>
+          </g>
+        </g>
+        <g class="closed" display="none" fill="none" stroke="#fdf995" stroke-width="5" stroke-linecap="round">
+          <path d="M112 116q18 20 43 3m31 0q19 19 43 0"/>
+        </g>
+      </g>
+    </g>
+    <g class="left-foot foot">
+      <path d="M116 220c4-7 15-11 23-7 10 4 14 17 10 25-3 7-15 10-25 6-10-5-13-16-8-24Z"/>
+      <use xlink:href="#beans" transform="translate(134 230) rotate(-8)"/>
+    </g>
+    <g class="right-foot foot">
+      <path d="M219 209c4-10 16-15 24-11 8 4 12 16 13 27 1 10-5 17-13 19-11 3-23-2-28-9Z"/>
+      <use xlink:href="#beans" transform="translate(243 230) rotate(10)"/>
+    </g>
+    <path class="question" display="none" fill="none" stroke="#e2ad9b" stroke-width="4.5" stroke-linecap="round"
+      d="M54 69c-.5-9 16-11 15 0-.3 6-9 6-8.5 14m.1 7v.4"/>
+  </g>
+</svg>

@@ -1,0 +1,100 @@
+name: Desktop CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      # Use the official registry with the tarball paths and integrity hashes from the lockfile.
+      npm_config_registry: https://registry.npmjs.org/
+      npm_config_replace_registry_host: registry.npmmirror.com
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run all Node tests
+        run: npm test
+      - name: Exercise the Electron task and hidden reminder
+        run: node scripts/verify-electron.cjs
+      - name: Verify the optional vision API using synthetic screen contents
+        run: node scripts/verify-screen-vision.cjs
+
+      - name: Build and verify both macOS hosts
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          npm run build:mac
+          npm run build:electron:mac
+          arch_dir=mac
+          if [[ "$(node -p 'process.arch')" == arm64 ]]; then arch_dir=mac-arm64; fi
+          mkdir -p ci-artifacts
+          verify_bundle() {
+            local directory="$1" name="$2" id="$3" bundle executable
+            # Expand actual directory entries to verify case on case-insensitive volumes.
+            for bundle in "$directory"/*.app; do
+              [[ "${bundle##*/}" == "$name.app" ]] || continue
+              local plist="$bundle/Contents/Info.plist"
+              [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" == "$name" ]] || return 1
+              [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == "$id" ]] || return 1
+              executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
+              test -x "$bundle/Contents/MacOS/$executable"
+              local icon
+              icon=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist")
+              if [[ "$icon" != *.icns ]]; then icon="$icon.icns"; fi
+              cmp frontend/pages/attention-pet/icon.icns "$bundle/Contents/Resources/$icon"
+              codesign --verify --deep --strict "$bundle"
+              ditto -c -k --keepParent "$bundle" "ci-artifacts/$name-macOS.zip"
+              return
+            done
+            echo "Missing exact bundle name: $directory/$name.app" >&2
+            return 1
+          }
+          verify_bundle dist 'TraceAttention Native' local.traceattention.desktop
+          verify_bundle "dist/$arch_dir" TraceAttention local.traceattention.electron
+
+      - name: Build and verify the Windows x64 app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run build:all -- --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bundle = 'dist/win-unpacked'
+          $exe = Get-ChildItem -LiteralPath $bundle -File | Where-Object { $_.Name -ceq 'TraceAttention.exe' }
+          if (!$exe) { throw 'Missing exact executable name: TraceAttention.exe' }
+          python scripts/verify-windows-app-icon.py $exe.FullName frontend/pages/attention-pet/icon.ico
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $stream = $exe.OpenRead()
+          try {
+            if ($stream.ReadByte() -ne 0x4D -or $stream.ReadByte() -ne 0x5A) { throw 'Invalid Windows executable' }
+          } finally { $stream.Dispose() }
+          if (!(Test-Path "$bundle/resources/app.asar" -PathType Leaf)) { throw 'Missing application archive' }
+          New-Item -ItemType Directory -Path ci-artifacts -Force | Out-Null
+          Compress-Archive -Path $bundle -DestinationPath ci-artifacts/TraceAttention-win-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TraceAttention-${{ matrix.os }}
+          path: ci-artifacts/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

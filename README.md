@@ -4,18 +4,20 @@ TraceAttention 是一只悬浮在 Windows 或 macOS 桌面上的黑猫。单击�
 
 <img src="frontend/pages/attention-pet/icon.png" width="96" alt="TraceAttention 黑猫应用图标">
 
+## 下载与安装
+
+按平台选择安装包，下载后解压一次即可。版本说明见 [最新稳定版](https://github.com/xianyuchen2077/TraceAttention/releases/latest)。
+
+| 平台 | 下载稳定版 | 安装与启动 |
+| --- | --- | --- |
+| macOS（Apple 芯片，arm64） | [TraceAttention-macOS.zip](https://github.com/xianyuchen2077/TraceAttention/releases/latest/download/TraceAttention-macOS.zip) | 解压后，把 `TraceAttention.app` 拖到「应用程序」，双击打开。 |
+| Windows x64 | [TraceAttention-win-x64.zip](https://github.com/xianyuchen2077/TraceAttention/releases/latest/download/TraceAttention-win-x64.zip) | 右键压缩包，选择「全部解压」。保留完整的 `win-unpacked` 文件夹，双击其中的 `TraceAttention.exe`。 |
+
 ## 打开桌宠
 
 已有桌面应用时，直接打开 `TraceAttention.app`（macOS）或 `TraceAttention.exe`（Windows）。主猫默认坐在 Mac 程序坞（Dock）或 Windows 任务栏的上沿。**单击主猫**展开任务卡。点左上角的黄眼睛按钮即可收起卡片，再点小猫就能接着操作。当前任务和已开启的提醒会继续运行。贴着屏幕底部时，任务卡向上打开；拖到桌面中间后，下方空间足够就向下打开。按住猫身或头顶的状态标签即可拖到桌面上的其他位置。松手后小猫停在原处。任务卡已展开时会跟着移动。
 
 主猫和鼠标旁的小猫都有圆钝的黑色耳尖、鹅黄色大眼圈和粉色肉垫。两只猫同步用眼皮和视线表达状态，耳朵只会轻轻转动。主猫窗口为 108 × 112，鼠标旁的子猫为 39 × 37 个逻辑像素。子猫通常位于指针右侧 4、下方 6 个逻辑像素处；贴近屏幕边缘时会换到另一侧。鼠标点选和拖拽直接作用于原来的应用。要暂时隐藏子猫，在主猫上右键取消「鼠标旁的小猫」。
-
-首次下载时，登录 GitHub，打开 main 分支最近一次带绿色对勾的 **Desktop CI** 运行，在页面下方的 **Artifacts** 选择对应平台。构建文件保留 7 天。[前往桌面版下载页](https://github.com/xianyuchen2077/TraceAttention/actions/workflows/desktop-ci.yml?query=branch%3Amain)
-
-| 平台 | 下载后怎样启动 |
-| --- | --- |
-| Windows x64 | 下载 `TraceAttention-windows-latest`，解压外层文件，再解压 `TraceAttention-win-x64.zip`。保留解压目录中的所有文件，双击 `win-unpacked` 里的 `TraceAttention.exe`。 |
-| macOS | 下载 `TraceAttention-macos-latest`，解压后选择 `TraceAttention-macOS.zip`。把其中的 `TraceAttention.app` 放到「应用程序」，双击打开。包内另有原生备用宿主 `TraceAttention Native`，下文按默认的 Electron 版说明。 |
 
 ## 从小猫开始
 

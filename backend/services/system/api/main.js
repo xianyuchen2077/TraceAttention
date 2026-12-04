@@ -26,8 +26,6 @@ if (process.platform === 'darwin' && ['check', 'request'].includes(screenPermiss
     if (screenPermission === 'request') await activity.requestPermission();
     console.log(JSON.stringify({screenPermission:activity.permissionStatus().status}));
   }).catch(() => { process.exitCode = 1; }).finally(() => electron.app.quit());
-} else if (process.argv.includes('--classic')) {
-  require('../../classic/api/desktop.js');
 } else {
   require('./attention-host.cjs').startAttention(electron).catch(error => {
     electron.dialog.showErrorBox('TraceAttention 启动失败', error.message);

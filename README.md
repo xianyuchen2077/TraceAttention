@@ -95,7 +95,6 @@ npm start
 | `npm run build:electron:mac` | 在 Mac 构建当前架构的 Electron 应用。Apple 芯片产物位于 `dist/mac-arm64/TraceAttention.app`。 |
 | `npm run build:mac` | 用 Apple 命令行开发工具构建备用原生宿主 `dist/TraceAttention Native.app`。 |
 | `npm run records` | 直接打开任务记录。桌宠运行时会复用同一窗口。Windows 源码目录也提供 `TraceAttention-Records.cmd`。 |
-| `npm run classic` | 打开保留的经典柴犬聊天助手。 |
 
 ## 源码目录
 
@@ -106,8 +105,7 @@ npm start
 | `backend/services/system/` | Electron 启动入口、窗口管理、渲染进程通信和本机配置。 |
 | `backend/services/focus/` | Windows 和 macOS 前台活动采样、窗口切回及可选的屏幕分析。 |
 | `backend/hosts/macos/` | 备用 AppKit 宿主与 WebKit 桥接。 |
-| `backend/services/classic/`、`assistant/`、`proxy/` | 经典模式的窗口、模板、聊天和本地代理。对应界面在 `frontend/pages/classic-pet/`、`chat/` 和 `settings/`。 |
 | `plugins/traceattention/` | 桌宠页面和任务卡的入口清单。 |
 | `scripts/`、`test/` | 构建脚本、桌面验证和自动化测试。 |
 
-经典助手源自齐匀升的 yuns-desktop-pet，沿用 MIT 许可证。[上游项目](https://github.com/JianguSheng/yuns-desktop-pet) · [许可证](LICENSE)
+TraceAttention 最初基于齐匀升的 yuns-desktop-pet 开发，沿用 MIT 许可证。[上游项目](https://github.com/JianguSheng/yuns-desktop-pet) · [许可证](LICENSE)

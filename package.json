@@ -12,10 +12,10 @@
     "build:all": "electron-builder --win --x64",
     "records": "electron . --records",
     "study": "electron . --records",
-    "build:mac": "sh scripts/build-macos.sh",
-    "start:mac": "open \"dist/TraceAttention Native.app\"",
+    "build:mac": "sh scripts/build-electron-macos.sh",
+    "start:mac": "sh scripts/build-electron-macos.sh --open",
     "test": "node --test",
-    "build:electron:mac": "sh scripts/build-electron-macos.sh"
+    "build:electron:mac": "npm run build:mac"
   },
   "keywords": [
     "desktop-pet",

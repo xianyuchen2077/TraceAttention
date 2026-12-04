@@ -94,8 +94,8 @@ npm start
 | `node scripts/verify-electron.cjs` | 用独立测试资料实际打开 Electron，检查任务卡、收起后的一分钟提醒、回应和报告。 |
 | `node scripts/verify-screen-vision.cjs` | 用合成双窗口画面和模拟推理响应验证配置、同意、提醒、报告以及重启清空配置。 |
 | `npm run build` | 在 Windows 构建 x64 目录包，入口是 `dist/win-unpacked/TraceAttention.exe`。 |
-| `npm run build:electron:mac` | 在 Mac 构建当前架构的 Electron 应用。Apple 芯片产物位于 `dist/mac-arm64/TraceAttention.app`。 |
-| `npm run build:mac` | 用 Apple 命令行开发工具构建备用原生宿主 `dist/TraceAttention Native.app`。 |
+| `npm run build:mac` | 为当前 Mac 架构构建 Electron 应用。Apple 芯片产物位于 `dist/mac-arm64/TraceAttention.app`，Intel 产物位于 `dist/mac/TraceAttention.app`。 |
+| `npm run start:mac` | 打开本机已构建的 TraceAttention 应用。 |
 | `npm run records` | 直接打开任务记录。桌宠运行时会复用同一窗口。Windows 源码目录也提供 `TraceAttention-Records.cmd`。 |
 
 ## 源码目录
@@ -106,7 +106,6 @@ npm start
 | `frontend/pages/attention/` | 任务卡、步骤队列、回顾、任务记录和屏幕分析设置。 |
 | `backend/services/system/` | Electron 启动入口、窗口管理、渲染进程通信和本机配置。 |
 | `backend/services/focus/` | Windows 和 macOS 前台活动采样、窗口切回及可选的屏幕分析。 |
-| `backend/hosts/macos/` | 备用 AppKit 宿主与 WebKit 桥接。 |
 | `plugins/traceattention/` | 桌宠页面和任务卡的入口清单。 |
 | `scripts/`、`test/` | 构建脚本、桌面验证和自动化测试。 |
 

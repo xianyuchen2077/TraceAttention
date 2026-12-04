@@ -10,12 +10,8 @@
     "build": "electron-builder --win",
     "build:portable": "electron-builder --win portable",
     "build:all": "electron-builder --win --x64",
-    "menu:hide": "node scripts/toggle-menu.js hide",
-    "menu:minimal": "node scripts/toggle-menu.js minimal",
-    "menu:custom": "node scripts/toggle-menu.js custom",
     "records": "electron . --records",
     "study": "electron . --records",
-    "classic": "electron . --classic",
     "build:mac": "sh scripts/build-macos.sh",
     "start:mac": "open \"dist/TraceAttention Native.app\"",
     "test": "node --test",
@@ -36,12 +32,6 @@
   "devDependencies": {
     "electron": "^28.0.0",
     "electron-builder": "^24.13.3"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.25.1",
-    "axios": "^1.6.0",
-    "electron-store": "^8.1.0",
-    "https-proxy-agent": "^7.0.6"
   },
   "build": {
     "appId": "local.traceattention.desktop",

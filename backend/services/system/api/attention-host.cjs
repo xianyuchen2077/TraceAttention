@@ -7,6 +7,8 @@ const { createMacActivity } = require('../../focus/api/mac-activity.cjs');
 const { createScreenVision } = require('../../focus/api/screen-vision.cjs');
 
 const petSize = {width:108, height:112};
+// Let the cats join Spaces without converting the entire app into a Dock-hidden agent.
+const macWorkspaceOptions = {visibleOnFullScreen:true, skipTransformProcessType:true};
 
 // Electron reports display and work-area rectangles in device-independent pixels.
 function dockPosition(display, platform = process.platform) {
@@ -62,7 +64,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     transparent: true, frame: false, alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false,
     acceptFirstMouse: true });
   pet.setAlwaysOnTop(true, 'floating');
-  if (process.platform === 'darwin') pet.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  if (process.platform === 'darwin') pet.setVisibleOnAllWorkspaces(true, macWorkspaceOptions);
   const panel = create('panel', { width: 268, height: 250, title: 'TraceAttention', parent: pet,
     frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     alwaysOnTop: true, skipTaskbar: true });
@@ -84,7 +86,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     focusable:false, skipTaskbar:true, alwaysOnTop:true, resizable:false, hasShadow:false});
   companion.setIgnoreMouseEvents(true);
   companion.setAlwaysOnTop(true, 'floating');
-  if (process.platform === 'darwin') companion.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen:true});
+  if (process.platform === 'darwin') companion.setVisibleOnAllWorkspaces(true, macWorkspaceOptions);
   let followTimer;
   function followCursor() {
     const point = screen.getCursorScreenPoint();

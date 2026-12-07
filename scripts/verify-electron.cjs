@@ -55,6 +55,10 @@ if (!process.versions.electron) {
     const pet = await wait(() => windowFor('/attention-pet/pet.html'), 25000, 'Pet did not load');
     const panel = await wait(() => windowFor('/attention/index.html'), 25000, 'Task card did not load');
     const companion = await wait(() => windowFor('/attention-pet/companion.html'), 25000, 'Cursor companion did not load');
+    if (process.platform === 'darwin') {
+      assert.equal(app.dock.isVisible(), true, 'The running app must appear in the Dock');
+      assert(pet.isVisibleOnAllWorkspaces() && companion.isVisibleOnAllWorkspaces(), 'Both cats should follow Spaces');
+    }
     assert.deepEqual(pet.getContentSize(), [108,112], 'Main cat logical size changed');
     assert.deepEqual(companion.getContentSize(), [39,37], 'Cursor companion logical size changed');
     assert.equal(companion.isFocusable(), false, 'Cursor companion must not accept focus');

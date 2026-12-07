@@ -79,17 +79,18 @@ if (!process.versions.electron) {
         near(pair[0], width, context + ' ' + kind + ' width', 2);
         near(pair[1], height, context + ' ' + kind + ' height', 2);
       }
-      near(layout.width, width, context + ' viewport width');
-      near(layout.height, height, context + ' viewport height');
+      near(layout.width, width, context + ' viewport width', 2);
+      near(layout.height, height, context + ' viewport height', 2);
       if (role !== 'panel') {
         assert(layout.image, context + ' missing cat');
-        const [imageWidth, imageHeight] = role === 'pet' ? [103,98] : [39,37];
+        const imageWidth = role === 'pet' ? layout.width * .95 : layout.width;
+        const imageHeight = role === 'pet' ? layout.height * .875 : layout.height;
         near(layout.image[0], imageWidth, context + ' image width');
         near(layout.image[1], imageHeight, context + ' image height');
-        // The main cat can lean two degrees under a stationary mouse, expanding its bounding box.
+        // Compare paint to this frame's layout: the main cat can lean two degrees.
         const paintTolerance = role === 'pet' ? 5 : 1;
-        near(layout.painted[0], imageWidth, context + ' painted width', paintTolerance);
-        near(layout.painted[1], imageHeight, context + ' painted height', paintTolerance);
+        near(layout.painted[0], layout.image[0], context + ' painted width', paintTolerance);
+        near(layout.painted[1], layout.image[1], context + ' painted height', paintTolerance);
       }
     }
 

@@ -1,7 +1,7 @@
 {
   "name": "traceattention",
   "productName": "TraceAttention",
-  "version": "2.5.4",
+  "version": "2.5.5",
   "description": "黑猫桌宠陪你拆解任务、核对当前步骤并回顾本轮进展。",
   "main": "backend/services/system/api/main.js",
   "scripts": {

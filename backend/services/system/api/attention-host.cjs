@@ -7,10 +7,22 @@ const { createMacActivity } = require('../../focus/api/mac-activity.cjs');
 const { createScreenVision } = require('../../focus/api/screen-vision.cjs');
 
 const petSize = {width:108, height:112};
+const companionSize = {width:39, height:37};
+const panelSize = {width:268, height:250};
 // On macOS a floating panel can overlay another app's native full-screen window.
 const petWindowType = process.platform === 'darwin' ? {type:'panel'} : {};
 // Let the cats join Spaces without converting the entire app into a Dock-hidden agent.
 const macWorkspaceOptions = {visibleOnFullScreen:true, skipTransformProcessType:true};
+
+// At fractional Windows DPI, setPosition reuses a pixel-rounded window size.
+// Always move with the original DIP dimensions so rounding cannot accumulate.
+function placeWindow(win, x, y, size) {
+  const current = win.getBounds();
+  const tolerance = process.platform === 'win32' ? 1 : 0;
+  if (Math.abs(current.x - x) <= tolerance && Math.abs(current.y - y) <= tolerance &&
+      Math.abs(current.width - size.width) <= 2 * tolerance && Math.abs(current.height - size.height) <= 2 * tolerance) return;
+  win.setBounds({x, y, ...size});
+}
 
 // Electron reports display and work-area rectangles in device-independent pixels.
 function dockPosition(display, platform = process.platform) {
@@ -67,7 +79,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     acceptFirstMouse: true });
   pet.setAlwaysOnTop(true, 'floating');
   if (process.platform === 'darwin') pet.setVisibleOnAllWorkspaces(true, macWorkspaceOptions);
-  const panel = create('panel', { width: 268, height: 250, title: 'TraceAttention', parent: pet,
+  const panel = create('panel', { ...panelSize, title: 'TraceAttention', parent: pet,
     frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     alwaysOnTop: true, skipTaskbar: true });
   const petDisplay = () => screen.getDisplayMatching(pet.getBounds());
@@ -84,7 +96,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     win.on('closed', hidden);
   }
   protectWindow(panel);
-  const companion = create('companion', { ...petWindowType, width:39, height:37, transparent:true, frame:false,
+  const companion = create('companion', { ...petWindowType, ...companionSize, transparent:true, frame:false,
     focusable:false, skipTaskbar:true, alwaysOnTop:true, resizable:false, hasShadow:false});
   companion.setIgnoreMouseEvents(true);
   companion.setAlwaysOnTop(true, 'floating');
@@ -93,15 +105,14 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   function followCursor() {
     const point = screen.getCursorScreenPoint();
     const area = screen.getDisplayNearestPoint(point).workArea;
-    const bounds = companion.getBounds();
     function offset(value, start, extent, size, gap) {
       const end = start + extent;
       const position = value + gap + size <= end ? value + gap : value - gap - size;
       return Math.max(start, Math.min(position, end - size));
     }
-    const x = offset(point.x, area.x, area.width, bounds.width, 4);
-    const y = offset(point.y, area.y, area.height, bounds.height, 6);
-    if (bounds.x !== x || bounds.y !== y) companion.setPosition(x, y);
+    const x = offset(point.x, area.x, area.width, companionSize.width, 4);
+    const y = offset(point.y, area.y, area.height, companionSize.height, 6);
+    placeWindow(companion, x, y, companionSize);
   }
   function stopFollowing() {
     clearInterval(followTimer);
@@ -147,20 +158,17 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     if (aligning) return;
     aligning = true;
     try {
-      const bounds = pet.getBounds();
-      const display = (targetDisplay || screen.getDisplayMatching({...bounds, ...position})).workArea;
+      const display = (targetDisplay || screen.getDisplayMatching({...position, ...petSize})).workArea;
       const clamp = (v, min, max) => Math.round(Math.max(min, Math.min(max, v)));
-      const panelBounds = panel.getBounds();
-      const x = clamp(position.x, display.x, display.x + display.width - bounds.width);
-      const y = clamp(position.y, display.y, display.y + display.height - bounds.height);
-      if (bounds.x !== x || bounds.y !== y) pet.setPosition(x, y);
-      const panelX = clamp(x + (bounds.width - panelBounds.width) / 2, display.x, display.x + display.width - panelBounds.width);
-      const below = display.y + display.height - y - bounds.height;
+      const x = clamp(position.x, display.x, display.x + display.width - petSize.width);
+      const y = clamp(position.y, display.y, display.y + display.height - petSize.height);
+      placeWindow(pet, x, y, petSize);
+      const panelX = clamp(x + (petSize.width - panelSize.width) / 2, display.x, display.x + display.width - panelSize.width);
+      const below = display.y + display.height - y - petSize.height;
       const above = y - display.y;
-      const preferredY = below >= panelBounds.height || below >= above ? y + bounds.height : y - panelBounds.height;
-      const panelY = clamp(preferredY, display.y, display.y + display.height - panelBounds.height);
-      const current = panel.getBounds(); // A parent move may already have moved its child.
-      if (current.x !== panelX || current.y !== panelY) panel.setPosition(panelX, panelY);
+      const preferredY = below >= panelSize.height || below >= above ? y + petSize.height : y - panelSize.height;
+      const panelY = clamp(preferredY, display.y, display.y + display.height - panelSize.height);
+      placeWindow(panel, panelX, panelY, panelSize);
     } finally { aligning = false; }
   }
   pet.on('move', () => align());
@@ -355,8 +363,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   ipcMain.handle('traceattention:openRecords', event => owned(event,'panel') ? openRecords() : {status:'denied'});
   ipcMain.on('traceattention:dragStart', (event, x, y) => {
     if (!owned(event, 'pet') || ![x,y].every(v => Number.isFinite(v) && v >= 0 && v <= 1)) return;
-    const bounds = pet.getBounds();
-    drag = {x: x * bounds.width, y: y * bounds.height};
+    drag = {x: x * petSize.width, y: y * petSize.height};
   });
   ipcMain.on('traceattention:dragMove', (event, x, y) => {
     if (!owned(event, 'pet') || !drag) return;

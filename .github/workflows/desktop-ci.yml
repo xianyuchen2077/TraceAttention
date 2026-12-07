@@ -36,6 +36,9 @@ jobs:
         run: npm test
       - name: Exercise the Electron task and hidden reminder
         run: node scripts/verify-electron.cjs
+      - name: Verify Windows pet and task card sizes at 125% and 150% scaling
+        if: runner.os == 'Windows'
+        run: node scripts/verify-windows-pet-size.cjs
       - name: Verify the optional vision API using synthetic screen contents
         run: node scripts/verify-screen-vision.cjs
 

@@ -32,7 +32,8 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     async loadFile(file) { this.webContents.mainFrame.url = pathToFileURL(file).href; }
     setAlwaysOnTop() {} setVisibleOnAllWorkspaces() {} setIgnoreMouseEvents(value) { this.ignoresMouse = value; } showInactive() { this.visible = true; } focus() {}
     getBounds() { return {...this.bounds}; }
-    setPosition(x, y) { Object.assign(this.bounds, {x, y}); this.emit("move"); }
+    setBounds(bounds) { Object.assign(this.bounds, bounds); this.emit("move"); }
+    setPosition(x, y) { this.setBounds({...this.getBounds(), x, y}); }
     hide() { this.visible = false; this.emit("hide"); }
     isVisible() { return !!this.visible; }
     show() { this.visible = true; this.emit("show"); this.shown = (this.shown || 0) + 1; }
@@ -315,6 +316,79 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     assert.equal(panel.isVisible(), false);
     assert.deepEqual(sent.at(-1), ['traceattention:tick']);
   } finally { enable(panelSender, false); }
+
+  await t.test('dragging and following preserve window sizes on 125% and 150% Windows displays', sub => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', {...platform, value:'win32'});
+    sub.after(() => Object.defineProperty(process, 'platform', platform));
+    const right = {id:1, scaleFactor:1.25, workArea:{x:0, y:0, width:1280, height:800}};
+    const left = {id:2, scaleFactor:1.5, workArea:{x:-1024, y:-128, width:1024, height:768}};
+    const displayAt = point => point.x < 0 ? left : right;
+    sub.mock.method(screen, 'getDisplayNearestPoint', displayAt);
+    sub.mock.method(screen, 'getDisplayMatching', displayAt);
+    const expected = [[pet,108,112], [panel,268,250], [companion,39,37]];
+
+    // Chromium encloses both edges when converting a rect to pixels and back to DIPs.
+    function roundTrip(start, length, scale) {
+      const physicalStart = Math.floor(start * scale);
+      const physicalEnd = Math.ceil((start + length) * scale);
+      const origin = Math.floor(physicalStart / scale);
+      return [origin, Math.ceil(physicalEnd / scale) - origin];
+    }
+    const writes = new Map();
+    for (const [win] of expected) {
+      writes.set(win, []);
+      sub.mock.method(win, 'setBounds', bounds => {
+        writes.get(win).push({...bounds});
+        const scale = displayAt(bounds).scaleFactor;
+        const [x,width] = roundTrip(bounds.x, bounds.width, scale);
+        const [y,height] = roundTrip(bounds.y, bounds.height, scale);
+        Object.assign(win.bounds, {x,y,width,height});
+        win.emit('move');
+      });
+    }
+    item.click({checked:false});
+    sub.mock.timers.enable({apis:['setInterval']});
+    item.click({checked:true});
+    sub.after(() => item.click({checked:false}));
+    listeners.get('traceattention:dragStart')(sender, 0.5, 0.5);
+    function move(x, y) {
+      cursor = {x,y};
+      listeners.get('traceattention:dragMove')(sender, x, y);
+      sub.mock.timers.tick(33);
+    }
+    for (let pass = 0; pass < 8; pass++) {
+      const direction = pass % 2 ? -1 : 1;
+      for (let i = 0; i < 16; i++) {
+        move(direction * (220 + 7 * i), 175 + 3 * i);
+      }
+    }
+    move(221,177);
+    const parkedWrites = expected.map(([win]) => writes.get(win).length);
+    for (let i = 0; i < 8; i++) move(221,177);
+    assert.deepEqual(expected.map(([win]) => writes.get(win).length), parkedWrites,
+      'Fractional readback should not retrigger moves while the pointer is stationary');
+    function checkPositions(positions) {
+      expected.forEach(([win], i) => {
+        const actual = win.getBounds(), [x,y] = positions[i];
+        assert(Math.abs(actual.x - x) <= 2 && Math.abs(actual.y - y) <= 2,
+          `Expected (${x},${y}) within rounding tolerance, got (${actual.x},${actual.y})`);
+      });
+    }
+    move(1279, 799);
+    checkPositions([[1172,688], [1012,438], [1236,756]]);
+    move(-1023, -127);
+    checkPositions([[-1024,-128], [-1024,-16], [-1019,-121]]);
+    listeners.get('traceattention:dragEnd')(sender);
+    for (const [win,width,height] of expected) {
+      const requests = writes.get(win);
+      assert(requests.length >= 128, 'Expected the window to follow each pointer move');
+      assert(requests.every(b => b.width === width && b.height === height),
+        `All moves must use the design size ${width}×${height} DIP`);
+      const actual = win.getBounds();
+      assert(Math.abs(actual.width - width) <= 2 && Math.abs(actual.height - height) <= 2);
+    }
+  });
 });
 
 test('docks on the usable side of the system bar across display layouts', () => {

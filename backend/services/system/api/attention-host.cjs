@@ -7,6 +7,8 @@ const { createMacActivity } = require('../../focus/api/mac-activity.cjs');
 const { createScreenVision } = require('../../focus/api/screen-vision.cjs');
 
 const petSize = {width:108, height:112};
+// On macOS a floating panel can overlay another app's native full-screen window.
+const petWindowType = process.platform === 'darwin' ? {type:'panel'} : {};
 // Let the cats join Spaces without converting the entire app into a Dock-hidden agent.
 const macWorkspaceOptions = {visibleOnFullScreen:true, skipTransformProcessType:true};
 
@@ -60,7 +62,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     return win;
   }
   let docked = true;
-  const pet = create('pet', { ...petSize, ...dockPosition(screen.getPrimaryDisplay()),
+  const pet = create('pet', { ...petWindowType, ...petSize, ...dockPosition(screen.getPrimaryDisplay()),
     transparent: true, frame: false, alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false,
     acceptFirstMouse: true });
   pet.setAlwaysOnTop(true, 'floating');
@@ -82,7 +84,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     win.on('closed', hidden);
   }
   protectWindow(panel);
-  const companion = create('companion', {width:39, height:37, transparent:true, frame:false,
+  const companion = create('companion', { ...petWindowType, width:39, height:37, transparent:true, frame:false,
     focusable:false, skipTaskbar:true, alwaysOnTop:true, resizable:false, hasShadow:false});
   companion.setIgnoreMouseEvents(true);
   companion.setAlwaysOnTop(true, 'floating');

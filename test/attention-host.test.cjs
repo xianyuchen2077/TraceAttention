@@ -71,6 +71,11 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   const [pet, panel, companion] = windows;
   assert.deepEqual([companion.options.width, companion.options.height], [39,37]);
   assert.equal(companion.ignoresMouse,true);
+  if (process.platform === 'darwin') {
+    assert.equal(pet.options.type,'panel');
+    assert.equal(companion.options.type,'panel');
+    assert.equal(panel.options.type,undefined);
+  }
   assert.equal(companion.options.focusable,false);
   assert.equal(companion.options.skipTaskbar,true);
   assert.deepEqual([companion.bounds.x,companion.bounds.y], [4,6]);

@@ -134,7 +134,10 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     const active = vision.status().active;
     if (Boolean(petStatus.visionActive) === active) return;
     if (active) petStatus.visionActive = true;
-    else delete petStatus.visionActive;
+    else {
+      delete petStatus.visionActive;
+      delete petStatus.trail;
+    }
     broadcastStatus();
   }
   function interruptVision() {
@@ -346,6 +349,10 @@ async function startAttention(electron, {activity = process.platform === 'win32'
       reminderReason: payload.reminder && ['timed', 'activity', 'visual'].includes(payload.reminderReason) ? payload.reminderReason : null,
       ...(['distracted','disconnected'].includes(payload.reaction) ? {reaction:payload.reaction} : {}),
       ...(vision.status().active ? {visionActive:true} : {})};
+    if (petStatus.visionActive && Array.isArray(payload.trail)) {
+      const trail=payload.trail.slice(-5).filter(value=>['aligned','mixed','off_task','uncertain','progress','explore','loop'].includes(value));
+      if (trail.length) petStatus.trail=trail;
+    }
     broadcastStatus();
   });
   ipcMain.handle('traceattention:setTickEnabled', (event, enabled) => {

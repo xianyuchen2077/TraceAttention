@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {createAttentionVision}=require('../frontend/pages/attention/vision-ui.js');
 
-function setup(){
+function setup({giveMoreTime,observe}={}){
   let now=1000, calls=0, reminders=0, stopped=0, reply, hostStopped;
   const results=[];
   const saved={configured:true,endpoint:'https://test.invalid/analyze',protocol:'openai',model:'fixture'};
@@ -13,7 +13,8 @@ function setup(){
     visionAnalyze:async()=>{calls++;return await reply;},
     visionClear:async()=>({status:'ok'}),visionStop:async()=>{stopped++;return {status:'ok'};}
   };
-  const ui=createAttentionVision(bridge,{clock:()=>now,changed(){},result:k=>results.push(k),remind:()=>reminders++});
+  const ui=createAttentionVision(bridge,{clock:()=>now,changed(){},giveMoreTime,
+    result:(...args)=>{results.push(args[0]);observe?.(...args);},remind:()=>reminders++});
   return {ui,results,bridge,hostStop:()=>hostStopped(),pass:()=>{now+=60000;},set:v=>reply=v,counts:()=>({calls,reminders,stopped})};
 }
 
@@ -50,6 +51,32 @@ test('only one request at once; stop discards a late result, configuration can b
   assert.deepEqual(x.results,[]);assert.equal(x.counts().calls,1);assert.equal(x.counts().stopped,1);
   await x.ui.clear();
   assert.equal(x.ui.state().configured,false);assert.equal(x.ui.state().endpoint,'');
+});
+
+test('a multi-frame loop prompts gently, while a familiar pattern grants one extra reading',async()=>{
+  for(const familiar of [true,false]){
+    const scenes=[];
+    const x=setup({giveMoreTime:()=>familiar,observe:(relation,scene,at)=>scenes.push([relation,scene,at])});
+    await x.ui.load();await x.ui.start({goal:'g',step:'s'},true);
+    async function read(scene){
+      x.set({status:'ok',assessment:scene==='off_task'?scene:'aligned',scene});
+      x.pass();await x.ui.tick(false);
+    }
+    await read('progress');await read('explore');
+    assert.equal(x.counts().reminders,0);
+    await read('loop');
+    assert.deepEqual(scenes.at(-1),['aligned','loop',181000]);
+    assert.equal(x.counts().reminders,familiar?0:1);
+    if(familiar)await read('loop');
+    await read('off_task');
+    x.pass(); // An unsampled minute breaks continuity.
+    await read('off_task');
+    assert.equal(x.counts().reminders,1);
+    await read('off_task');
+    assert.equal(x.counts().reminders,familiar?1:2);
+    if(familiar)await read('off_task');
+    assert.equal(x.counts().reminders,2);
+  }
 });
 
 test('provider failure counts an error and ends screen analysis without retry',async()=>{

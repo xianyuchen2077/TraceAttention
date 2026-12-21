@@ -59,7 +59,7 @@ test('status changes without a pose change update both cats and the accessible b
     img.setAttribute=(k,v)=>img[k]=v;
     let status;
     vm.runInNewContext(source('../frontend/pages/attention-pet/pet.js'),{
-      HTMLButtonElement:Button,document:{getElementById:id=>id==='pet'?pet:companion?null:badge},
+      HTMLButtonElement:Button,document:{getElementById:id=>id==='pet'?pet:!companion && id==='status'?badge:null},
       window:{addEventListener(){},traceattention:{onStatus:fn=>status=fn}}
     });
     status({state:'off',visionActive:true});

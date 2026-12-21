@@ -1,6 +1,6 @@
 'use strict';
 
-function createAttentionVision(bridge, {clock = Date.now, changed, result, remind}) {
+function createAttentionVision(bridge, {clock = Date.now, changed, result, remind, giveMoreTime=()=>false}) {
   if (!['visionStatus','visionStart','visionConfigure','visionStop','visionClear','visionAnalyze'].every(key => typeof bridge?.[key] === 'function')) return null;
   const form = typeof module === 'object' ? require('./vision-settings.js') : VisionSettings;
   const failures = {
@@ -17,6 +17,8 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
     inactive:'本轮屏幕分析已停止。'
   };
   const labels = {aligned:'画面与当前步骤相关',mixed:'画面中有多种活动',off_task:'画面线索可能偏离任务',uncertain:'画面信息不足以判断'};
+  const trends = {progress:'看到了新进展',explore:'似乎在探索资料或思路',loop:'看起来在反复尝试'};
+  let lastScene='', lastObservation=0;
   let active=false, busy=false, generation=0, flight=null, next=0, streak=0, model='', endpoint='', protocol='', configured=false, display='', displayId='', denied=false, message='';
   let revision=0, refreshQueued=false, connectionProblem=false, permissionRequest=null;
   const state=()=>({revision,active,busy,model,endpoint,protocol,configured,display,displayId,denied,message,connectionProblem});
@@ -131,14 +133,23 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
   async function tick(blocked){
     if(!active || blocked || flight || clock()<next)return;
     const ticket=generation;
-    flight={};next=clock()+60000;
+    const observedAt=clock();
+    flight={};next=observedAt+60000;
     try {
       const value=await bridge.visionAnalyze();
       if(ticket!==generation)return;
       if(value.status==='ok' && Object.hasOwn(labels,value.assessment)){
-        message='服务已响应 · '+labels[value.assessment];result(value.assessment);
-        streak=value.assessment==='off_task'?streak+1:0;
-        if(streak>=2){streak=0;remind();}
+        const scene=Object.hasOwn(trends,value.scene) ? value.scene : value.assessment;
+        message='服务已响应 · '+(trends[scene] || labels[scene]);
+        result(value.assessment,scene,observedAt);
+        const threshold=scene==='off_task' ? 2 : scene==='loop' ? 1 : 0;
+        if(lastScene!==scene || observedAt-lastObservation>90000 || observedAt<=lastObservation)streak=0;
+        lastScene=scene;
+        lastObservation=observedAt;
+        if(threshold && ++streak>=threshold){
+          if(streak===threshold && giveMoreTime()) message+=' · 按以往的节奏，多等一次';
+          else {streak=0;remind();}
+        }
       }else if(value.status==='inactive'){stop();message='屏幕分析已停止。';}
       else if(!['busy','throttled','panel_open'].includes(value.status)){
         result('errors');stop();connectionProblem=true;denied=value.status==='denied';message=failures[value.status] || '屏幕分析暂不可用，已停止。';

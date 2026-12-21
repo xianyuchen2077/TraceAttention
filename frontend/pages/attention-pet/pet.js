@@ -57,11 +57,11 @@ if (pet instanceof HTMLButtonElement) {
 
 function expression({ state, reminder, reminderReason, visionActive, reaction }) {
   if (reminder) {
-    if (reminderReason === 'visual') return {pose:'activity', label:'视觉待核对', hint:'屏幕分析提示可能偏离，点我核对当前任务'};
+    if (reminderReason === 'visual') return {pose:'activity', label:'视觉待核对', hint:'要看看刚才的节奏吗？'};
     if (reminderReason === 'activity') return {pose:'activity', label:'切换待核对', hint:'切换后已停留约一分钟，点我核对当前任务'};
     return {pose:'timed', label:'待检查', hint:'定时提醒，点我核对当前任务'};
   }
-  if (reaction === 'distracted') return {pose:'distracted', label:'刚刚走神'};
+  if (reaction === 'distracted') return {pose:'distracted', label:'慢慢来'};
   if (reaction === 'disconnected') return {pose:'unavailable', label:'连接未就绪'};
   if (visionActive) return {pose:'sampling', label:'屏幕分析中'};
   return {pose:state, label:labels[state]};
@@ -79,6 +79,18 @@ window.traceattention.onStatus?.(status => {
   if (!badge) return; // The pointer companion only paints the shared pose.
   badge.dataset.kind = status.reminder ? 'reminder' : pose;
   badge.textContent = label;
-  pet.title = hint + '，按住猫身可拖动';
-  pet.setAttribute('aria-label', hint);
+  const trail = document.getElementById('trail');
+  const nodes = status.trail || [];
+  if (trail) {
+    trail.hidden = !nodes.length;
+    trail.replaceChildren(...nodes.map(scene => {
+      const dot = document.createElement('i');
+      dot.className = 'beat';
+      dot.dataset.scene = scene;
+      return dot;
+    }));
+  }
+  const path = nodes.length ? ' · 画面变化 ' + nodes.map(key=>AttentionRhythm.scenes[key]).join(' → ') : '';
+  pet.title = hint + path + '，按住猫身可拖动';
+  pet.setAttribute('aria-label', hint + path);
 });

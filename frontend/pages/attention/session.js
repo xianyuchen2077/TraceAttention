@@ -1,6 +1,7 @@
 'use strict';
 
 const AttentionSession = (() => {
+  const rhythm = typeof module === 'object' ? require('./rhythm.js') : AttentionRhythm;
   const modes = {
     explore: { name: '发散探索', note: '沿着问题展开，把临时想法留在旁支。', step: '先探索哪一个问题？' },
     recall: { name: '学习回忆', note: '先用自己的话回忆，再决定是否看线索。', step: '打算回忆哪一段内容？' },
@@ -21,7 +22,7 @@ const AttentionSession = (() => {
   function start({mode, goal, step, success, items, queue=[]}, now = Date.now()) {
     if (!Object.hasOwn(modes, mode) || !goal.trim() || !step.trim()) throw Error('请填写目标和下一步。');
     return {mode, goal: goal.trim(), step: step.trim(), success: success.trim(), items, queue: [...queue], skipped: [],
-      started: now, previous: '', branches: items.filter(item => item.group === '旁支').map(item => item.raw),
+      started: now, rhythm: [], previous: '', branches: items.filter(item => item.group === '旁支').map(item => item.raw),
       completed: [], recall: '', clue: '', corrections: [], progress: '', checks: [], reminderLog: [], reminders: {timed:0, activity:0, answered:0}, settings:{minutes:0, sustained:false}, vision: visionCounts(), activity: emptyActivity()};
   }
 
@@ -35,7 +36,7 @@ const AttentionSession = (() => {
 
   function anchor(session, previous, next, now = Date.now()) {
     if (!next.trim()) throw Error('请写下回来时要做的第一步。');
-    return {...session, vision:visionCounts(session.vision), previous: previous.trim(), step: next.trim(), saved: now};
+    return {...session, rhythm:rhythm.clean(session.rhythm), vision:visionCounts(session.vision), previous: previous.trim(), step: next.trim(), saved: now};
   }
 
   // Only confirmed task structure belongs in crash recovery. Raw inbox entries,
@@ -102,7 +103,7 @@ const AttentionSession = (() => {
   }
 
   function restore(anchor) {
-    return {...structuredClone(anchor), vision:visionCounts(anchor.vision), queue:[...(anchor.queue || [])], skipped:[...(anchor.skipped || [])], activity: {...emptyActivity(), ...anchor.activity},
+    return {...structuredClone(anchor), rhythm:rhythm.clean(anchor.rhythm), vision:visionCounts(anchor.vision), queue:[...(anchor.queue || [])], skipped:[...(anchor.skipped || [])], activity: {...emptyActivity(), ...anchor.activity},
       reminderLog: structuredClone(anchor.reminderLog || []),
       reminders: {timed:0, activity:0, answered:0, ...anchor.reminders},
       settings: {minutes:0, sustained:false, ...anchor.settings},
@@ -139,7 +140,7 @@ const AttentionSession = (() => {
   }
 
   function report(session, notes, now = Date.now()) {
-    return {saved: now, goal: session.goal, mode: modes[session.mode].name, progress: session.progress,
+    return {saved: now, rhythm:rhythm.clean(session.rhythm), goal: session.goal, mode: modes[session.mode].name, progress: session.progress,
       notes, completed: [...session.completed], recall: session.recall, branches: [...session.branches],
       success: session.success, corrections: [...session.corrections], checks: [...session.checks],
       queue: [...session.queue], skipped:[...session.skipped], step: session.step, vision:visionCounts(session.vision), activity: {...session.activity}, reminders: {...session.reminders}, reminderLog: structuredClone(session.reminderLog)};
@@ -156,6 +157,6 @@ const AttentionSession = (() => {
   function sampleAllowed(session, screen, enabled) {
     return Boolean(session && screen === 'work' && enabled);
   }
-  return {modes, groups, starters,activeTask,recover,taskTemplate,recentTasks,entries, suggest, start, anchor, read, write, sampleAllowed, restore, observe, report, sustainedCandidate, completeStep, recordReminder, answerReminder};
+  return {rhythm, modes, groups, starters,activeTask,recover,taskTemplate,recentTasks,entries, suggest, start, anchor, read, write, sampleAllowed, restore, observe, report, sustainedCandidate, completeStep, recordReminder, answerReminder};
 })();
 if (typeof module !== 'undefined') module.exports = AttentionSession;

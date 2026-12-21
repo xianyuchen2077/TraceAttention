@@ -83,6 +83,7 @@ section > strong { font-size: 19px; line-height: 1.4; }
 #api-page button { padding: 6px 12px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--surface); }
 #api-page button[type=submit] { border-color: var(--ink); background: var(--lemon); font-weight: 650; }
 #api-page button:enabled:hover { border-color: var(--ink); filter: brightness(.96); }
+#api-preset { justify-self: start; font-size: 13px; }
 .model-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 #key-hint { margin-top: -8px; font-size: 12px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }

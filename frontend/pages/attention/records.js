@@ -7,6 +7,7 @@
   const text = (label,value) => value ? '<h2>'+label+'</h2><p>'+esc(value)+'</p>' : '';
   const list = (label,items) => Array.isArray(items) && items.length ?
     '<h2>'+label+'</h2><ul>'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>' : '';
+  const rhythm = row => row.rhythm?.length ? '<h2>我的节奏</h2>'+RhythmChart.chart(row.rhythm) : '';
   function report(row,index) {
     const reminders=row.reminders, activity=row.activity;
     const events=Array.isArray(row.reminderLog) ? row.reminderLog.map(item=>{
@@ -27,7 +28,7 @@
     const observations=totals.length ? totals.join(' · ') : '本轮没有采样和提醒统计';
     return '<details data-record="'+esc(row.saved ?? index)+'"><summary>'+esc(row.goal || '未命名任务')+
       '<small>'+esc([date(row.saved),row.mode].filter(Boolean).join(' · '))+'</small><span class="observations">'+esc(observations)+'</span></summary>'+
-      list('已完成的步骤',row.completed)+text('结束时的步骤',row.step)+list('剩余步骤',row.queue)+list('已跳过',row.skipped)+
+      rhythm(row)+list('已完成的步骤',row.completed)+text('结束时的步骤',row.step)+list('剩余步骤',row.queue)+list('已跳过',row.skipped)+
       text('提醒',reminders && '定时 '+count(reminders.timed)+' 次，持续活动 '+count(reminders.activity)+' 次'+(visualReminders?'，视觉核对 '+visualReminders+' 次':'')+'，已回应 '+count(reminders.answered)+' 次')+
       list('提醒与回应',events)+text('活动采样',activity && '有效 '+count(activity.valid)+' 次 / 尝试 '+count(activity.attempts)+' 次，工作台 '+count(activity.workbench)+' 次，外部切换 '+count(activity.switches)+' 次')+
       text('屏幕分析',showVision && '分析 '+count(vision.samples)+' 次，相关 '+count(vision.aligned)+' 次，部分相关 '+count(vision.mixed)+' 次，可能偏离 '+count(vision.off_task)+' 次，不确定 '+count(vision.uncertain)+' 次，失败 '+count(vision.errors)+' 次')+
@@ -42,7 +43,7 @@
         text('当前步骤',active.step)+list('后续步骤',active.queue)+list('已完成',active.completed)+'</section>' : '';
       const paused=anchor && (!active || active.started!==anchor.started) ?
         '<section id="paused-task"><h2>已暂存的任务</h2><strong>'+esc(anchor.goal)+'</strong>'+
-        text('离开前的进展',anchor.previous)+text('回来后的第一步',anchor.step)+list('后续步骤',anchor.queue)+'</section>' : '';
+        text('离开前的进展',anchor.previous)+text('回来后的第一步',anchor.step)+list('后续步骤',anchor.queue)+rhythm(anchor)+'</section>' : '';
       area.innerHTML=live+paused+'<h2>已保存的回顾</h2>'+(rows.length ? rows.map(report).join('') :
         '<div class="empty"><strong>还没有任务记录</strong><p>结束一轮任务时，选择「保存到本机」即可在这里查看回顾。</p></div>');
       area.querySelectorAll('details').forEach(el=>{el.open=open.has(el.dataset.record);});

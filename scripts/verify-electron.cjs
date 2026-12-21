@@ -133,7 +133,7 @@ if (!process.versions.electron) {
     await panelJS("document.querySelector('[data-action=distracted]').click()");
     await wait(async () => {
       const [main, mini] = await Promise.all([readPose(), readCompanion()]);
-      return main.badge === '刚刚走神' && main.image === 'distracted' && main.loaded &&
+      return main.badge === '慢慢来' && main.image === 'distracted' && main.loaded &&
         mini.pose === main.pose && mini.src === main.src && mini.loaded;
     }, 3000, 'Both cats should react to an acknowledged distraction');
     await wait(async () => {

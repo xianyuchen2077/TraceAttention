@@ -1,0 +1,49 @@
+/* Shared by the small task card, the saved review and the cat's live strip. */
+.beat {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #286d66;
+  box-sizing: border-box;
+}
+.beat[data-scene="mixed"] { background: #7961a4; border-radius: 2px; }
+.beat[data-scene="off_task"] { background: #a95c33; border-radius: 1px; transform: rotate(45deg) scale(.82); }
+.beat[data-scene="uncertain"] { background: var(--surface, #fffdf5); border: 1.5px solid #77756d; }
+.beat[data-scene="progress"] { background: #147554; clip-path: polygon(50% 0,100% 92%,0 92%); }
+.beat[data-scene="explore"] { background: #456da8; border-radius: 1px 50% 50% 50%; }
+.beat[data-scene="loop"] { background: transparent; border: 2px solid #96601d; border-right-color: transparent; }
+
+.rhythm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.rhythm-head h1 { margin: 0; }
+.rhythm-chart {
+  --columns: minmax(40px,.7fr) 23px minmax(55px,1fr) minmax(76px,1fr);
+  margin: 6px 0;
+  font-size: 12px;
+}
+.rhythm-columns, .rhythm-chart li {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+}
+.rhythm-columns { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+.rhythm-columns span:nth-child(2) { grid-column: 3; }
+.rhythm-chart ol { margin: 0; padding: 0; }
+.rhythm-chart li { min-height: 34px; position: relative; }
+.beat-track { display: grid; place-items: center; position: relative; align-self: stretch; }
+.rhythm-chart li:not(:last-child) .beat-track::after {
+  content: '';
+  position: absolute;
+  top: calc(50% + 7px);
+  height: calc(100% - 14px);
+  width: 1px;
+  background: var(--line);
+}
+.rhythm-chart time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rhythm-chart select { padding: 3px 4px; font-weight: 500; }
+.rhythm-chart select:has(option:checked[value=""]) { color: var(--muted); border-color: var(--line); }
+.rhythm-chart li:first-child > span, .rhythm-chart li:first-child time { color: var(--ink); font-weight: 650; }
+.rhythm-hint { padding: 6px 8px; border-radius: 8px; background: #e4efe9; color: #214d43; }
+#records .rhythm-chart { font-size: 14px; }
+#records .rhythm-columns { font-size: 13px; }
+#records .rhythm-chart li { min-height: 30px; }

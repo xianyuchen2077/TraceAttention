@@ -8,7 +8,7 @@ const subscribe = name => fn => {
   return () => ipcRenderer.removeListener('traceattention:' + name, handler);
 };
 contextBridge.exposeInMainWorld('traceattention', {
-  publishStatus: ({state, reminder, reminderReason, reaction}) => ipcRenderer.invoke('traceattention:publishStatus', {state, reminder, reminderReason, reaction}),
+  publishStatus: ({state, reminder, reminderReason, reaction, trail}) => ipcRenderer.invoke('traceattention:publishStatus', {state, reminder, reminderReason, reaction, trail}),
   setTickEnabled: enabled => ipcRenderer.invoke('traceattention:setTickEnabled', enabled === true),
   onStatus: subscribe('status'), onTick: subscribe('tick'), onOpenReminder: subscribe('openReminder'),
   ...(process.platform === 'darwin' ? {openRecordingSettings:invoke('openRecordingSettings'),

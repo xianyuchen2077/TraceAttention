@@ -4,7 +4,13 @@ TraceAttention 是一只悬浮在 Windows 或 macOS 桌面上的黑猫。单击�
 
 <img src="frontend/pages/attention-pet/icon.png" width="96" alt="TraceAttention 黑猫应用图标">
 
+**当前分支 · Windows 预览版 2.5.5-p4.6**　[复习操作指南](docs/guide/README.md) · [验收记录](docs/testing/README.md) · [模拟学习记忆](docs/examples/study-1797400800000.md) · [模拟复盘](docs/examples/review-1797400800000.md)
+
+源码沿用基础版号 2.5.5，支持四家 API 预设、自定义接口、默认每 10 秒采样一次的屏幕分析、Markdown 读档和统一复盘。随附本地运行包时，双击 **dist/preview/启动初测.cmd** 可直接打开任务卡。纯源码版本请按[源码运行说明](#从源码运行)启动。
+
 ## 下载与安装
+
+下方链接指向已发布的稳定版。预览功能以本分支源码及对应版本的运行包为准。
 
 按平台选择安装包，下载后解压一次即可。版本说明见 [最新稳定版](https://github.com/xianyuchen2077/TraceAttention/releases/latest)。
 
@@ -92,16 +98,14 @@ TraceAttention 是一只悬浮在 Windows 或 macOS 桌面上的黑猫。单击�
 
 ## 从源码运行
 
-桌面构建已包含运行环境。从源码运行时，先准备 Git、Node.js 22 和 npm，在终端依次执行以下命令。
+桌面构建已包含运行环境。准备 Node.js 22 和 npm，获取所需版本的源码后，在包含 `package.json` 的目录执行以下命令。
 
 ```sh
-git clone --branch main https://github.com/xianyuchen2077/TraceAttention.git
-cd TraceAttention
 npm ci
 npm start
 ```
 
-已取得项目源码时，在含 `package.json` 的项目目录执行最后两行即可。
+安装项目依赖后，根目录的 Windows 启动脚本会优先运行本地源码。若要继续使用原来的预览档案，请双击 dist/preview/启动初测.cmd。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -125,5 +129,8 @@ npm start
 | `backend/services/focus/` | Windows 和 macOS 前台活动采样、窗口切回及可选的屏幕分析。 |
 | `plugins/traceattention/` | 桌宠页面和任务卡的入口清单。 |
 | `scripts/`、`test/` | 构建脚本、桌面验证和自动化测试。 |
+| `docs/` | 操作指南、算法说明、验收记录、界面图片和模拟示例。 |
+| `.github/workflows/` | Windows 与 macOS 持续集成。 |
+| `dist/` | 本地运行包和构建输出，Git 忽略此目录。 |
 
 TraceAttention 最初基于齐匀升的 yuns-desktop-pet 开发，沿用 MIT 许可证。[上游项目](https://github.com/JianguSheng/yuns-desktop-pet) · [许可证](LICENSE)

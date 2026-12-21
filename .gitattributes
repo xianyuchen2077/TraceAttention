@@ -1,0 +1,3 @@
+*.sh text eol=lf
+# Keep byte lengths stable when opening the linked sample journal and review.
+docs/examples/*.md text eol=lf

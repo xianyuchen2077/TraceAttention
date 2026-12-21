@@ -64,3 +64,14 @@ study-user-data/
 study-ai.json
 study-ai.json.tmp
 study-api.local.json
+
+# Local profiles, personal Markdown exports and packaging artifacts
+study-memory/
+study-[0-9]*.md
+review-[0-9]*.md
+!docs/examples/study-1797400800000.md
+!docs/examples/review-1797400800000.md
+*.asar
+*.asar.unpacked/
+/ci-artifacts/
+/.work/

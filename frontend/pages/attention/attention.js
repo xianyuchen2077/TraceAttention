@@ -15,7 +15,7 @@ let saved;
 try { saved = M.read(localStorage); } catch { saved = {active:null,recent:[],anchor:null,reports:[]}; notice.textContent = '无法读取本机记录。'; }
 let screen = 'inbox', session = null, draft = null, interval = 0, due = 0, sampling = false;
 let epoch = 0, pending = false, last = null, statusText = '关闭', previousExternal = null, switchSeen = false;
-let reminder=null, candidate=null, cooldown=0, lastRead=0, readingKind='', petStatus='', requesting=false;
+let visualNode=-1, reminder=null, candidate=null, cooldown=0, lastRead=0, readingKind='', petStatus='', requesting=false;
 let hostTickEnabled=null, distractedUntil=0;
 let retryOnReturn=false, passiveCheck=null;
 const vision = typeof createAttentionVision === 'function' ? createAttentionVision(bridge,{
@@ -81,7 +81,7 @@ function visionControls(){
   const state=vision.state();
   return buttons(button('complete','完成这步',true),
     button(state.active?'vision-stop':'vision-open',state.active?'停止屏幕分析':'AI 屏幕分析'))+
-    (state.active?'<small>每 '+state.minutes+' 分钟 · '+(state.memoryId?'本轮记入 Markdown':'仅当前步骤')+' · 收起后分析</small>':'')+
+    (state.active?'<small>每 '+state.minutes+' 分钟 · '+(state.multiFrame?'连续画面':'单张画面')+' · '+(state.memoryId?'本轮记入 Markdown':'仅当前步骤')+' · 收起后分析</small>':'')+
     (state.message?'<small role="status" class="'+(state.memoryError?'note':'')+'">'+E(state.message)+'</small>':'');
 }
 function rhythmPage(){
@@ -98,7 +98,10 @@ function visionPage(){
   const state=vision.state();
   let receiver='';
   try{receiver=new URL(state.endpoint).host;}catch{}
-  return mini('屏幕分析','<p>每分钟截取主猫所在显示器一次，将新图和本次分析中最多 3 张旧图、任务目标和步骤发给所选服务。并排窗口也会入图。打开任务卡或记录时暂停发送，停止分析后清空图片缓存。节点随返回点或回顾保存。</p>'+
+  return mini('屏幕分析',
+    (state.configured?'<p class="note" role="status">'+E(VisionSettings.verificationText(state.verification))+'</p>':'')+
+    '<p>定时向所选服务发送主猫开启时所在显示器的整屏截图、目标和当前步骤。并排窗口也会入图。任务卡或记录窗口打开时暂停。</p>'+
+    '<details><summary>怎样触发提醒？</summary><p>连续两次可能偏离，或多帧显示反复尝试时会核对。相似的历史标记可能让小猫多等一次。节点随返回点或回顾保存在本机。开启学习记忆后，核对和推进步骤时暂停，回到执行并收起窗口后继续。休息、结束、修改目标、锁屏或退出会停止分析。</p></details>'+
     '<fieldset class="vision-fields"'+(state.busy?' disabled':'')+'>'+('<label>HTTPS 服务地址<input id="vision-endpoint" type="url" aria-describedby="vision-destination" autocomplete="off" spellcheck="false" value="'+E(state.endpoint)+'"></label>')+
     '<label>协议<select id="vision-protocol"><option value="">请选择</option>'+
     ['anthropic','openai'].map((p,i)=>'<option value="'+p+'" '+(state.protocol===p?'selected':'')+'>'+['Anthropic Messages','OpenAI Chat Completions'][i]+'</option>').join('')+'</select></label>'+
@@ -107,7 +110,14 @@ function visionPage(){
     '<label>API 密钥<input type="password" id="vision-key" autocomplete="off" spellcheck="false" placeholder="'+(state.configured?'同一地址和协议可留空沿用':'输入密钥')+'"></label>'+
     '<small>连接配置仅在本次应用运行期间有效。更换地址或协议须重新输入密钥。</small>'+
     buttons(button('vision-configure','应用配置'),state.configured?button('vision-clear','清除配置与密钥'):'')+
-    (state.configured?'<p>接收方：<strong>'+E(receiver)+'</strong><br>截图范围：'+E(state.display || '主猫开启时所在的显示器')+'</p><label class="check"><input id="vision-consent" type="checkbox">同意每次发送当前步骤的 1 至 4 张截图和任务文字</label>'+button('vision-start','开始分析并收起',true):'')+
+    (state.configured?'<p>接收方：<strong>'+E(receiver)+'</strong><br>截图范围：'+E(state.display || '主猫开启时所在的显示器')+'</p>'+
+      '<label>分析间隔<select id="vision-period">'+[1,3,5,10].map(n=>'<option value="'+n+'">每 '+n+' 分钟</option>').join('')+'</select></label>'+
+      '<label class="check"><input id="vision-multi" type="checkbox">比较连续画面（仅每 1 分钟可选）</label>'+
+      '<small>开启后每次发送当前画面和同一步骤最多 3 张旧图，用于识别进展、探索和反复尝试。旧图会重复发送，可能增加费用。仅在内存缓存，换步后不复用。</small>'+
+      '<label class="check"><input id="vision-memory" type="checkbox" checked>本轮持续记录学习记忆</label>'+
+      '<small>每次把时间、目标、步骤、判断和可识别的学习摘要写入本地明文 Markdown。文件独立保留，跳过回顾也不会删除。可在「任务记录 → 学习记忆」读档。取消勾选则只分析当前一步，不写文件。</small>'+
+      '<label class="check"><input id="vision-consent" type="checkbox"><span id="vision-scope">同意本轮每次发送 1 张整屏截图和任务文字，在本机保存学习记忆</span></label>'+
+      button('vision-start','开始分析并收起',true):'')+
     '</fieldset>'+(state.denied && bridge.openRecordingSettings?button('vision-recording-settings','打开录屏设置'):'')+buttons(button('work-current','返回'))+'<p role="status">'+E(state.message)+'</p>');
 
 }
@@ -178,6 +188,7 @@ function issueReminder(reason) {
     }).catch(()=>{if(reminderOrigin===origin){reminderOrigin=null;if(screen==='check')render();}});
   }
   reminder=reason;M.recordReminder(session,reason);due=0;candidate=null;
+  visualNode=session.reminderLog.at(-1)?.rhythmIndex ?? -1;
   syncPet();refreshSummary();
   const banner=document.getElementById('pending-check');
   if(banner)banner.hidden=false;
@@ -229,7 +240,7 @@ function resetLive() {
   distractedUntil=0;
   vision?.stop();
   clearTarget();
-  sampling=false;reminder=null;candidate=null;cooldown=0;
+  sampling=false;reminder=null;visualNode=-1;candidate=null;cooldown=0;
   lastRead=0;readingKind='';requesting=false;epoch++;
   previousExternal=null;switchSeen=false;last=null;statusText='关闭';
   interval=0;due=0;lastPoll=0;
@@ -275,6 +286,7 @@ function requestAnchor(choice) {
   session=proposed;anchorDraft=null;interval=session.settings.minutes;
   const latest=session.reminderLog.at(-1);
   reminder=latest?.answeredAt===null?latest.reason:null;
+  visualNode=reminder==='visual'?(latest.rhythmIndex ?? session.rhythm.length-1):-1;
   goto('work');
 }
 function savePause(proposed) {
@@ -352,8 +364,10 @@ function render() {
       view.innerHTML=mini('本机活动线索',buttons(button('sampling',sampling?'关闭采样':'启用本机采样',true),back)+'<p>约每 10 秒读取前台应用和窗口标题。</p><div id="samples"></div>');renderSamples();
     }
   } else if (screen === 'check' || screen === 'help') {
-    const looping=reminder==='visual' && session.rhythm.at(-1)?.scene==='loop';
-    const hint=reminder==='visual' && session.rhythm.length ? RhythmChart.hint(session.rhythm,saved.reports) : '';
+    // In journal mode later observations may arrive while a reminder is pending.
+    const nodes=reminder==='visual'?session.rhythm.slice(0,visualNode+1):[];
+    const looping=nodes.at(-1)?.scene==='loop';
+    const hint=nodes.length?RhythmChart.hint(nodes,saved.reports):'';
     view.innerHTML = hero('注意力检查',screen==='help'?'把下一步变小一点':looping?'好像试了几次，要换个思路吗？':reminder==='visual'?'刚才这段时间，你在做什么？':reminder==='activity'?'切换后停留了一会儿，仍与目标有关吗？':'现在的活动和目标有什么关系？',session.goal+' · 当前步骤：'+session.step)+hint+card(screen==='help'?'可编辑建议':'由你决定',
       screen==='help' ? field('suggestion','试试这个起点','先花两分钟开始：'+session.step)+button('apply-help','采用这一步',true)+button('back','拒绝 / 稍后') :
       (reminder==='visual'?'<p>'+(looping?'画面出现反复尝试的线索。':'连续两次画面可能偏离当前步骤。查资料也可能触发，请按实际情况核对。')+(vision?.state().memoryId?'核对时暂停，收起后继续记录。':'屏幕分析已停止。')+'</p>':'')+
@@ -480,10 +494,15 @@ document.addEventListener('input',event=>{
   if(consent)consent.checked=false;
 });
 document.addEventListener('change',event=>{
-  if(screen==='work' && workPage==='vision' && ['vision-memory','vision-period'].includes(event.target.id)){
+  if(screen==='work' && workPage==='vision' && ['vision-memory','vision-period','vision-multi'].includes(event.target.id)){
+    const multi=document.getElementById('vision-multi');
+    multi.disabled=val('vision-period')!=='1';
+    if(multi.disabled)multi.checked=false;
     document.getElementById('vision-consent').checked=false;
-    document.getElementById('vision-scope').textContent=document.getElementById('vision-memory').checked?
-      '同意发送本轮各步骤的截图和任务文字，并在本机保存学习记忆':'同意仅发送当前步骤的截图和任务文字，不写入学习记忆';
+    const memory=document.getElementById('vision-memory').checked;
+    document.getElementById('vision-scope').textContent=(memory?'同意本轮':'同意仅当前步骤')+
+      '每次发送 '+(multi.checked?'1 至 4':'1')+' 张整屏截图和任务文字'+
+      (memory?'，在本机保存学习记忆':'，不写入学习记忆');
     return;
   }
   if(event.target.id==='quick-task' && event.target.value){
@@ -524,8 +543,8 @@ document.addEventListener('click',async event=>{
         if(document.getElementById('keep-check')?.checked){
           session.checks.push(response);
           if(reminder==='visual'){
-            const mark={continuing:'working',thinking:'thinking',exploring:'exploring',stuck:'stuck',distracted:'wandering'}[target.dataset.action];
-            M.rhythm.mark(session.rhythm.at(-1),mark);
+            const mark={misclassified:'working',continuing:'working',thinking:'thinking',exploring:'exploring',stuck:'stuck',distracted:'wandering'}[target.dataset.action];
+            M.rhythm.mark(session.rhythm[visualNode],mark);
           }
         }
         if(reminder){M.answerReminder(session,response,Boolean(document.getElementById('keep-check')?.checked));reminder=null;cooldown=Date.now()+300000;}
@@ -644,7 +663,7 @@ document.addEventListener('click',async event=>{
         if(val('vision-key') || val('vision-model').trim()!==vision.state().model || resolveVisionEndpoint(val('vision-endpoint').trim(),val('vision-protocol')).endpoint!==vision.state().endpoint || val('vision-protocol')!==vision.state().protocol){notice.textContent='请先应用修改后的配置。';break;}
         if(!document.getElementById('vision-consent')?.checked){notice.textContent='请确认本轮截图的发送范围。';break;}
         await vision.start(session,true,{memory:Boolean(document.getElementById('vision-memory')?.checked),
-          minutes:Number(val('vision-period'))});
+          multiFrame:Boolean(document.getElementById('vision-multi')?.checked),minutes:Number(val('vision-period'))});
         if(vision.state().active && screen==='work' && workPage==='vision'){
           workPage='current';render();await bridge?.hidePanel?.();
         }

@@ -174,7 +174,9 @@ const AttentionSession = (() => {
   function recordReminder(session, reason, now=Date.now()) {
     if (!['timed','activity','visual'].includes(reason)) return;
     session.reminders[reason]=(session.reminders[reason] || 0)+1;
-    session.reminderLog.push({reason, triggeredAt:now, answeredAt:null});
+    const entry={reason,triggeredAt:now,answeredAt:null};
+    if(reason==='visual' && session.rhythm?.length)entry.rhythmIndex=session.rhythm.length-1;
+    session.reminderLog.push(entry);
   }
 
   function answerReminder(session, response, keep, now=Date.now()) {

@@ -73,10 +73,12 @@ if (!process.versions.electron) {
           const relation = [3,4].includes(requests)?'off_task':'aligned';
           const change = ({2:'explore',6:'progress',8:'repeat'})[requests] || 'unknown';
           const novelty = change==='repeat'?'same':change==='unknown'?'unknown':'new';
-          const content=JSON.stringify({relation,change,novelty});
+          const journal=requests>4;
+          assert.equal(payload.body.messages[0].content.includes('summary'),journal);
+          const content=JSON.stringify({relation,change,novelty,...(journal?{summary:'第 64 页，泡茶图'}:{})});
           return {statusCode:200,data:{choices:[{message:{content}}]}};
         }});
-        return {...service,analyze(){rendererAttempts++;return service.analyze();}};
+        return {...service,analyze(progress){rendererAttempts++;return service.analyze(progress);}};
       }
     });
     const getWindow=suffix=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith(suffix));
@@ -179,7 +181,19 @@ if (!process.versions.electron) {
       await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Configuration did not complete');
       assert.equal(await js("document.getElementById('vision-key').value"),'');
     };
-    await configure();await action('vision-start');
+    await configure();
+    await js(`(()=>{
+      const el=id=>document.getElementById('vision-'+id);
+      if(el('multi').checked || !el('memory').checked)throw Error('Unexpected capture defaults');
+      el('consent').click();
+      el('multi').click();
+      if(el('consent').checked || !el('scope').textContent.includes('1 至 4'))throw Error('Scope changed without reconsent');
+      el('period').value='3';el('period').dispatchEvent(new Event('change',{bubbles:true}));
+      if(!el('multi').disabled || el('multi').checked)throw Error('History should be disabled for 3 min');
+      el('period').value='1';el('period').dispatchEvent(new Event('change',{bubbles:true}));
+      el('multi').click();el('memory').click();
+    })()`);
+    await action('vision-start');
     assert.equal(panel.isVisible(),true);assert.equal((await status()).active,false);
     assert.equal(reads+requests,0);
     await js("document.getElementById('vision-consent').click()");
@@ -248,12 +262,15 @@ if (!process.versions.electron) {
     assert(!(await js('JSON.stringify(localStorage)')).includes('smoke-only-secret'));
     assert(!Object.hasOwn(await status(),'key'));
     assert.equal(reads,4);assert.equal(requests,4);
+    assert(!fs.existsSync(path.join(profile,'study-memory')));
     review.close();
     await until(()=>review.isDestroyed(),'Records window stayed open');
     await js("(()=>{const s=document.getElementById('quick-task');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));})()");
     await action('start');await action('vision-open');
     await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Second task did not request fresh consent');
     assert.equal(await js("document.getElementById('vision-consent').checked"),false);
+    assert.equal(await js("document.getElementById('vision-multi').checked"),false);
+    await js("document.getElementById('vision-multi').click()");
     await js("document.getElementById('vision-consent').click()");
     await action('vision-start');
     await until(()=>!panel.isVisible(),'Second task card did not collapse');
@@ -270,6 +287,12 @@ if (!process.versions.electron) {
     assert.equal(await js("document.querySelector('[data-rhythm-index]').value"),'thinking');
     assert.equal(await js("document.querySelectorAll('.rhythm-chart li').length"),4);
     assert.equal(reads,8);assert.equal(requests,8);
+    const dir=path.join(profile,'study-memory');
+    const files=fs.readdirSync(dir);
+    assert.equal(files.length,1);
+    const markdown=fs.readFileSync(path.join(dir,files[0]),'utf8');
+    assert.equal(markdown.match(/泡茶图/g)?.length,4);
+    assert.doesNotMatch(markdown,/base64|smoke-only-secret|image_url/);
   }
   verify().then(()=>app.exit(0),error=>{console.error(error);app.exit(1);});
 }

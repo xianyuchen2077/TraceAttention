@@ -32,7 +32,7 @@
     fields.disabled = false;
     el('api-clear').disabled = !state.configured;
     el('api-active').hidden = !state.active;
-    status.textContent = state.configured ? '配置已应用，本次运行有效。' : '尚未配置连接。';
+    status.textContent = state.configured ? '配置已应用，仅本次运行有效。'+VisionSettings.verificationText(state.verification) : '尚未配置连接。';
   }
 
   function requireReload(message) {
@@ -56,8 +56,9 @@
     }
   }
 
-  function navigate(api) {
-    if (api === !page.hidden) return;
+  function navigate(tab) {
+    const api=tab==='api';
+    if(!el(tab+'-page').hidden)return;
     visit++;
     readNumber++;
     key.value = '';
@@ -65,10 +66,13 @@
     writing = false;
     refreshAfterWrite = false;
     revision = null;
-    el('records-page').hidden = api;
-    page.hidden = !api;
-    (api ? navRecords : navApi).removeAttribute('aria-current');
-    (api ? navApi : navRecords).setAttribute('aria-current', 'page');
+    for(const name of ['records','memory','api']){
+      el(name+'-page').hidden=tab!==name;
+      if(tab===name)el('nav-'+name).setAttribute('aria-current','page');
+      else el('nav-'+name).removeAttribute('aria-current');
+    }
+    if(tab==='memory')void StudyMemoryReader.refresh();
+    window.scrollTo(0,0);
     if (api) {
       fields.disabled = true;
       reload.hidden = true;
@@ -96,7 +100,7 @@
       if (state?.status === 'config_changed') requireReload(conflict);
       else if (state?.status === 'ok') {
         loadState(state);
-        status.textContent = clear ? '连接已清除。' : '配置已应用，本次运行有效。首次屏幕分析时将验证服务响应。';
+        if (clear) status.textContent = '连接已清除。';
       } else {
         fields.disabled = false;
         status.textContent = state?.status === 'invalid_config' ? VisionSettings.fieldError(state.field) : '配置未生效。请保持设置窗口打开并重试。';
@@ -120,8 +124,9 @@
     else void read(false);
   }
 
-  navRecords.onclick = () => navigate(false);
-  navApi.onclick = () => navigate(true);
+  navRecords.onclick = () => navigate('records');
+  navApi.onclick = () => navigate('api');
+  el('nav-memory').onclick=()=>navigate('memory');
   el('api-preset').onclick = () => {
     dirty = true;
     // Never carry a typed secret to a different provider.
@@ -142,8 +147,8 @@
   el('api-clear').onclick = () => void apply(true);
   reload.onclick = () => { fields.disabled = true; void read(true); };
   bridge.onShowRecords(() => {
-    if (page.hidden) return;
-    navigate(false);
+    if (!el('records-page').hidden) return;
+    navigate('records');
     navRecords.focus();
   });
   bridge.onVisionConfigChanged(refresh);

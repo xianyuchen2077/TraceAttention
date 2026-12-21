@@ -18,10 +18,12 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
   };
   const labels = {aligned:'画面与当前步骤相关',mixed:'画面中有多种活动',off_task:'画面线索可能偏离任务',uncertain:'画面信息不足以判断'};
   const trends = {progress:'看到了新进展',explore:'似乎在探索资料或思路',loop:'看起来在反复尝试'};
-  let lastScene='', lastObservation=0;
+  let lastScene='', lastObservation=0, multiFrame=false, stepIndex=0;
+  const position=task=>(task.completed?.length || 0)+(task.skipped?.length || 0);
   let active=false, busy=false, generation=0, flight=null, next=0, streak=0, model='', endpoint='', protocol='', configured=false, display='', displayId='', denied=false, message='';
-  let revision=0, refreshQueued=false, connectionProblem=false, permissionRequest=null;
-  const state=()=>({revision,active,busy,model,endpoint,protocol,configured,display,displayId,denied,message,connectionProblem});
+  let verification, revision=0, refreshQueued=false, connectionProblem=false, permissionRequest=null;
+  let memoryId=null, minutes=1, step='', memoryError=false;
+  const state=()=>({multiFrame,memoryId,minutes,memoryError,verification,revision,active,busy,model,endpoint,protocol,configured,display,displayId,denied,message,connectionProblem});
   async function perform(action) {
     if (busy) return;
     const ticket=generation;
@@ -31,6 +33,8 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
     finally {if(ticket===generation){busy=false;changed();}if(refreshQueued && !busy)void refreshConfig();}
   }
   function reset() {
+    multiFrame=false;stepIndex=0;lastScene='';lastObservation=0;
+    memoryId=null;minutes=1;step='';memoryError=false;
     generation++; active=false;busy=false;flight=null;next=0;streak=0;connectionProblem=false;message='';
   }
   function stop() {
@@ -43,6 +47,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
       if(value.revision<revision)return;
       revision=value.revision;
     }
+    verification=value.verification;
     configured=Boolean(value.configured);model=value.model || '';endpoint=value.endpoint || '';protocol=value.protocol || '';display=value.display || '';displayId=value.displayId || '';
   }
   const configNotice='连接配置已更改，请核对最新接收方并重新勾选同意。未应用的输入需要重新填写。';
@@ -74,7 +79,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
       if(!current())return;
       settings(value);
       connectionProblem=!configured;
-      if(!configured)message=failures.unconfigured;
+      message=configured?'':failures.unconfigured;
       if(bridge.openRecordingSettings && bridge.permissionStatus){
         const permission=await bridge.permissionStatus();
         if(current())denied=permission?.status==='denied';
@@ -86,7 +91,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
       const value=await bridge.visionConfigure({...input,expectedRevision:revision});
       if(!current())return;
       if(value.status==='ok'){
-        settings(value);connectionProblem=false;message='配置已应用，本次运行有效。首次屏幕分析时将验证服务响应。';
+        settings(value);connectionProblem=false;message='配置已应用，仅本次运行有效。';
       }else if(value.status==='config_changed')await conflict(current);
       else {connectionProblem=!configured;message=value.status==='invalid_config' ? form.fieldError(value.field) : failures[value.status] || '配置未生效，请重试。';}
     });
@@ -102,10 +107,13 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
       else message=failures[value.status] || '清除失败。';
     });
   }
-  async function start(task,consent){
+  async function start(task,consent,options={}){
     if(!consent || !configured || busy || active)return;
     await perform(async current=>{
       const approved={goal:task.goal,step:task.step,displayId,expectedRevision:revision};
+      if(options.memory && Number.isSafeInteger(task.started))Object.assign(approved,{memory:true,started:task.started});
+      const period=[1,3,5,10].includes(options.minutes)?options.minutes:1;
+      if(options.multiFrame===true && period===1)approved.multiFrame=true;
       let value=await bridge.visionStart(approved);
       if(!current())return;
       if(value.status==='denied' && bridge.permissionStatus && bridge.requestPermission){
@@ -119,7 +127,13 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
       }
       if(!current())return;
       if(value.status==='ok'){
-        denied=false;connectionProblem=false;active=true;display=value.display || display;next=clock()+60000;streak=0;message='等待首次分析';
+        memoryId=approved.started || null;
+        minutes=period;multiFrame=approved.multiFrame===true;
+        lastScene='';lastObservation=0;stepIndex=position(task);
+        step=task.step;memoryError=false;
+        denied=false;connectionProblem=false;active=true;display=value.display || display;
+        next=clock()+minutes*60000;streak=0;
+        message=(memoryId?'学习记忆已开启':'单步分析已开启')+' · 收起约 '+minutes+' 分钟后首次分析';
       }else if(value.status==='config_changed')await conflict(current);
       else if(value.status==='display_changed'){
         display=value.display;displayId=value.displayId;message='主猫所在的显示器已更改，请重新确认截图范围。';
@@ -130,33 +144,47 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
       }
     });
   }
-  async function tick(blocked){
+  async function tick(blocked,task){
+    if(active && memoryId && task?.started!==memoryId){stop();changed();return;}
     if(!active || blocked || flight || clock()<next)return;
     const ticket=generation;
-    const observedAt=clock();
-    flight={};next=observedAt+60000;
+    const observedAt=clock(),period=minutes*60000;
+    flight={};next=observedAt+period;
+    if(memoryId && (task.step!==step || position(task)!==stepIndex)){
+      streak=0;lastScene='';step=task.step;stepIndex=position(task);
+    }
     try {
-      const value=await bridge.visionAnalyze();
+      const progress=memoryId?{started:memoryId,step,...(multiFrame?{stepIndex}:{})}:undefined;
+      const value=await bridge.visionAnalyze(progress);
       if(ticket!==generation)return;
       if(value.status==='ok' && Object.hasOwn(labels,value.assessment)){
-        const scene=Object.hasOwn(trends,value.scene) ? value.scene : value.assessment;
+        verification='ok';
+        const scene=Object.hasOwn(trends,value.scene)?value.scene:value.assessment;
         message='服务已响应 · '+(trends[scene] || labels[scene]);
         result(value.assessment,scene,observedAt);
-        const threshold=scene==='off_task' ? 2 : scene==='loop' ? 1 : 0;
-        if(lastScene!==scene || observedAt-lastObservation>90000 || observedAt<=lastObservation)streak=0;
-        lastScene=scene;
-        lastObservation=observedAt;
-        if(threshold && ++streak>=threshold){
-          if(streak===threshold && giveMoreTime()) message+=' · 按以往的节奏，多等一次';
-          else {streak=0;remind();}
+        const threshold=scene==='off_task'?2:scene==='loop'?1:0;
+        // Allow normal timer drift, but never count across a missed sample.
+        if(lastScene!==scene || observedAt<=lastObservation || observedAt-lastObservation>period+30000)streak=0;
+        lastScene=scene;lastObservation=observedAt;
+        if(threshold){
+          streak++;
+          if(streak<threshold)message+=' · 1/2，再出现一次将提示核对';
+          else if(streak===threshold && giveMoreTime())message+=' · 按以往的节奏，多等一次';
+          else{streak=0;remind();}
         }
+        if(memoryId){
+          memoryError=value.memory!=='saved';
+          message+=memoryError?' · 本次未能写入，请检查磁盘和目录权限。':' · 已记入学习记忆'+(value.summary?' · '+value.summary:'（仅分类）');
+        }
+      }else if(value.status==='panel_open' || value.status==='busy'){
+        next=clock()+3000;
       }else if(value.status==='inactive'){stop();message='屏幕分析已停止。';}
       else if(!['busy','throttled','panel_open'].includes(value.status)){
-        result('errors');stop();connectionProblem=true;denied=value.status==='denied';message=failures[value.status] || '屏幕分析暂不可用，已停止。';
+        result('errors');stop();verification=value.status;connectionProblem=true;denied=value.status==='denied';message=(failures[value.status] || '屏幕分析暂不可用。')+'已停止，可手动检查。';
       }
     }catch{
       if(ticket!==generation)return;
-      result('errors');stop();connectionProblem=true;message='屏幕分析失败，已停止。';
+      result('errors');stop();connectionProblem=true;message='屏幕分析失败，已停止，可手动检查。';
     }finally{if(ticket===generation)flight=null;changed();}
   }
   bridge.onVisionStopped?.(()=>{

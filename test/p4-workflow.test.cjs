@@ -9,7 +9,7 @@ function ui(storage,accept=false){
  const document={querySelector:s=>s==='#notice'?notice:view,getElementById:k=>Object.hasOwn(vals,k)?{value:vals[k],checked:vals[k]===true}:null,
   hasFocus:()=>false,addEventListener:(n,cb)=>{events[n]=cb}};
  const window={confirm:text=>{dialogs.push(text);return accept;}};
- const ctx=vm.createContext({window,document,localStorage:storage,Date,AttentionSession:M,setInterval(){},structuredClone});
+ const ctx=vm.createContext({window,document,localStorage:storage,Date,AttentionSession:M,RhythmChart:{hint:()=>""},setInterval(){},structuredClone});
  const run=(s)=>vm.runInContext(s,ctx);
  run(code);
  return {run,view,notice,dialogs,click:async (action,fields={})=>{
@@ -133,4 +133,21 @@ test('旧返回点能恢复，备用进度、个人标记和任务计划能一�
   assert.equal(row.followup,'下一轮');
   assert.deepEqual(row.remaining,[...x.queue]);
   assert.equal(row.changes.length,1);
+});
+
+test('学习记忆继续写入且中途暂停时，稍后回答仍标记触发提醒的节点',async()=>{
+  for(const keep of [true,false]){
+    const store=mem(),u=ui(store);
+    begin(u);
+    u.run('M.rhythm.observe(session,"off_task",1010);issueReminder("visual");M.rhythm.observe(session,"progress",2010)');
+    await u.click('pause');await u.click('save-anchor',{previous:'读到插图',next:writing.step});
+    const v=ui(store);
+    await v.click('load');await v.click('resume',{previous:'读到插图',next:writing.step});
+    await v.click('check');await v.click('exploring',{'keep-check':keep});
+    await v.click('end');await v.click('save-report');
+    const r=M.read(store).reports[0];
+    assert.equal(r.rhythm.length,2);
+    assert.equal(r.rhythm[0].mark,keep?'exploring':undefined);
+    assert.equal(r.rhythm[1].mark,undefined);
+  }
 });

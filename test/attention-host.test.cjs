@@ -251,7 +251,19 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   await t.test('records settings require the visible, exact main frame and a matching revision', async()=>{
     const actor = {sender:recordWindow.webContents,senderFrame:recordWindow.webContents.mainFrame};
     const send = (name,input,who=actor)=>handlers.get('traceattention:'+name)(who,input);
+    assert.deepEqual(await invoke('memoryFolder'),{status:'denied'});
+    assert.deepEqual(await invoke('memoryList'),{status:'denied'});
+    assert.deepEqual(await send('memoryRead','../outside'),{status:'invalid_task'});
+    assert.deepEqual(await send('memoryList',{}, {...actor,senderFrame:{url:actor.senderFrame.url}}),{status:'denied'});
     const initial = await send('visionStatus');
+    for(const name of ['memoryReview','memorySave']){
+      assert.deepEqual(await invoke(name),{status:'denied'});
+      assert.deepEqual(await send(name,{}, {...actor,senderFrame:{url:actor.senderFrame.url}}),{status:'denied'});
+      recordWindow.hide();
+      assert.deepEqual(await send(name,{}),{status:'denied'});
+      recordWindow.show();
+    }
+    assert.deepEqual(await send('memoryReview',{expectedRevision:-1}),{status:'config_changed'});
     for(const name of ['visionStart','visionStop','visionAnalyze','sample','restoreTarget']){
       assert.deepEqual(await send(name,{}),{status:'denied'});
     }
@@ -407,7 +419,7 @@ test('docks on the usable side of the system bar across display layouts', () => 
   assert.deepEqual(point(-1280,24,1280,776,'darwin'), {x:-694,y:686});
 });
 
-test('records preload exposes only configuration operations and sends revision-only notifications',async()=>{
+test('records preload exposes configuration and scoped review operations and sends revision-only notifications',async()=>{
   const vm=require('node:vm'),fs=require('node:fs');
   const bus=new EventEmitter();
   let api;
@@ -419,7 +431,7 @@ test('records preload exposes only configuration operations and sends revision-o
       assert.equal(name,'traceattentionSettings');api=value;
     }}};
   }});
-  assert.deepEqual(Object.keys(api).sort(),['onShowRecords','onVisionConfigChanged','visionClear','visionConfigure','visionStatus']);
+  assert.deepEqual(Object.keys(api).sort(),['memoryFolder','memoryList','memoryRead','memoryReview','memorySave','onShowRecords','onVisionConfigChanged','visionClear','visionConfigure','visionStatus']);
   const command=api.visionConfigure({expectedRevision:2,goal:'ignored'});
   assert.equal(command.name,'traceattention:visionConfigure');assert.equal(command.payload.expectedRevision,2);
   assert.ok(!Object.hasOwn(command.payload,'goal'));
@@ -429,4 +441,20 @@ test('records preload exposes only configuration operations and sends revision-o
   bus.emit('traceattention:visionConfigChanged',{privateSender:true},4);
   unsubscribe();bus.emit('traceattention:visionConfigChanged',{},5);
   assert.deepEqual(notifications,[[4]]);
+});
+
+test('桌面通道只转发已勾选的多帧授权，换步时传递同名步骤的位置',()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  let panel;
+  const source=fs.readFileSync(require.resolve('../backend/services/system/routes/attention-preload.cjs'),'utf8');
+  vm.runInNewContext(source,{process:{platform:'win32'},require:()=>({
+    ipcRenderer:{invoke:(_,payload)=>structuredClone(payload)},
+    contextBridge:{exposeInMainWorld:(_,api)=>{panel=api}}
+  })});
+  const task={goal:'复习',step:'读图',started:1,memory:true,multiFrame:true,notes:'本地备注'};
+  const approved=panel.visionStart(task);
+  assert.equal(approved.multiFrame,true);
+  assert.equal(approved.notes,undefined);
+  assert.equal(panel.visionStart({...task,multiFrame:'true'}).multiFrame,undefined);
+  assert.deepEqual(panel.visionAnalyze({...task,stepIndex:3}),{step:'读图',started:1,stepIndex:3});
 });

@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {randomUUID} = require('node:crypto');
 const { createMacActivity } = require('../../focus/api/mac-activity.cjs');
+const { createScreenMemory } = require('../../focus/api/screen-memory.cjs');
 const { createScreenVision } = require('../../focus/api/screen-vision.cjs');
 
 const petSize = {width:108, height:112};
@@ -84,8 +85,9 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     alwaysOnTop: true, skipTaskbar: true });
   const petDisplay = () => screen.getDisplayMatching(pet.getBounds());
   let privateWindowHiddenAt = -Infinity;
+  const memory=createScreenMemory(path.join(app.getPath('userData'),'study-memory'));
   const vision = makeVision(electron, {
-    getDisplay: petDisplay,
+    getDisplay: petDisplay, memory,
     canCapture: () => !quitting && !panel.isVisible() && !windows.records?.isVisible() &&
       Date.now() - privateWindowHiddenAt >= 750
   });
@@ -213,7 +215,31 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     if (!owned(event, 'panel')) return {status:'denied'};
     return process.platform === 'darwin' ? activity.permissionStatus() : {status:'unavailable'};
   });
+  ipcMain.handle('traceattention:memoryRead', (event,id)=>{
+    if(!owned(event,'panel') && !owned(event,'records'))return {status:'denied'};
+    try {return memory.read(id);} catch {return {status:'unavailable'};}
+  });
+  ipcMain.handle('traceattention:memoryList', event=>{
+    if(!owned(event,'records'))return {status:'denied'};
+    try {return {status:'ok',sessions:memory.list()};} catch {return {status:'unavailable'};}
+  });
+  ipcMain.handle('traceattention:memoryFolder', async event=>{
+    if(!owned(event,'records') || !windows.records.isVisible())return {status:'denied'};
+    try {
+      const error=await electron.shell.openPath(memory.directory());
+      return {status:error?'unavailable':'ok'};
+    } catch {return {status:'unavailable'};}
+  });
   let revision = 0;
+  ipcMain.handle('traceattention:memorySave',(event,input)=>{
+    if(!owned(event,'records') || !windows.records.isVisible())return {status:'denied'};
+    try{return memory.saveReview(input);}catch{return {status:'unavailable'};}
+  });
+  ipcMain.handle('traceattention:memoryReview',async(event,input)=>{
+    if(!owned(event,'records') || !windows.records.isVisible())return {status:'denied'};
+    if(input?.expectedRevision!==revision)return {status:'config_changed'};
+    try{return await vision.review(input);}catch{return {status:'unavailable'};}
+  });
   function visionStatus() {
     const state = vision.status();
     if (state.active) return {...state, revision};
@@ -251,7 +277,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
       }
       return vision.start(task);
     },
-    visionAnalyze: () => vision.analyze(),
+    visionAnalyze: progress => vision.analyze(progress),
     visionStop: () => vision.stop()
   };
   const sharedActions = new Set(['visionStatus','visionConfigure','visionClear']);

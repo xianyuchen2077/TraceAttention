@@ -311,3 +311,65 @@ test('equivalent base addresses reuse only the key for that receiver and protoco
   assert.match(form.addressHint('https://fixture.invalid?secret=test','openai'),/查询参数/);
   assert.doesNotMatch(form.addressHint('https://fixture.invalid?secret=test','openai'),/secret=test/);
 });
+
+test('首次可能偏离提示进度，第二次触发核对，配置状态区分待验证与失败',async()=>{
+  const x=setup(), form=require('../frontend/pages/attention/vision-settings.js');
+  await x.ui.load();await x.ui.start({goal:'g',step:'s'},true);
+  x.set({status:'ok',assessment:'off_task'});x.pass();await x.ui.tick(false);
+  assert.match(x.ui.state().message,/1\/2/);assert.equal(x.counts().reminders,0);
+  x.pass();await x.ui.tick(false);assert.equal(x.counts().reminders,1);
+  assert.match(form.verificationText(),/待验证/);
+  assert.match(form.verificationText('ok'),/验证通过/);
+  assert.match(form.verificationText('auth_error'),/密钥/);
+});
+
+test('低频只发单张，按所选周期识别连续偏离，错过采样或换步后重新计数',async()=>{
+  for(const minutes of [1,3,5,10]){
+    const x=setup();let scope;
+    x.bridge.visionStart=async input=>{scope=input;return {status:'ok'};};
+    const task={started:2,goal:'复习',step:'图表',completed:[],skipped:[]};
+    await x.ui.load();await x.ui.start(task,true,{memory:true,multiFrame:true,minutes});
+    assert.equal(scope.multiFrame===true,minutes===1);
+    x.set({status:'ok',assessment:'off_task',memory:'saved'});
+    const sample=async()=>{for(let j=0;j<minutes;j++)x.pass();await x.ui.tick(false,task);};
+    await sample();x.pass();await sample();
+    assert.equal(x.counts().reminders,0);
+    task.completed.push(task.step);
+    await sample();assert.equal(x.counts().reminders,0);
+    await sample();assert.equal(x.counts().reminders,1);
+  }
+});
+
+test('已保存的回顾可以推迟一次询问，间隔过长或有新进展时取消延期',async()=>{
+  const M=require('../frontend/pages/attention/session.js');
+  const start=id=>M.start({...M.starters[1],items:[]},id);
+  const reports=Array.from({length:6},(_,i)=>{
+    const task=start(i+1);
+    M.rhythm.observe(task,'aligned',60000);
+    M.rhythm.observe(task,'off_task',120000);
+    M.rhythm.mark(task.rhythm.at(-1),i<4?'exploring':'wandering');
+    return M.report(i<2?M.completeStep(task,task.queue[0]):task,'');
+  });
+  for(const minutes of [1,3,5,10]){
+    const task=start(999);
+    const x=setup({giveMoreTime:()=>M.rhythm.giveMoreTime(task.rhythm,reports),
+      observe:(_,scene,at)=>M.rhythm.observe(task,scene,at)});
+    await x.ui.load();
+    await x.ui.start(task,true,{minutes,memory:true});
+    async function sample(assessment){
+      x.set({status:'ok',assessment,memory:'saved'});
+      for(let i=0;i<minutes;i++)x.pass();
+      await x.ui.tick(false,task);
+    }
+    await sample('aligned');await sample('off_task');await sample('off_task');
+    assert.match(x.ui.state().message,/多等一次/);
+    await sample('aligned');
+    assert.equal(x.counts().reminders,0);
+    await sample('off_task');await sample('off_task');
+    x.pass();await sample('off_task');
+    assert.match(x.ui.state().message,/1\/2/);
+    await sample('off_task');assert.equal(x.counts().reminders,0);
+    await sample('off_task');assert.equal(x.counts().reminders,1);
+    assert.equal(task.rhythm.length,4);
+  }
+});

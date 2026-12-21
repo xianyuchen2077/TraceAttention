@@ -277,17 +277,17 @@ test('both protocols send ordered, bounded history only within the active step a
     };
     const service=make();
     service.configure({...config,endpoint:'https://vision.example.test',protocol});
-    service.start(task);
+    service.start({...task,multiFrame:true});
     for(const letter of 'abcde'){
       bytes=letter; state.time+=60000;
       const out=await service.analyze();
       assert.deepEqual(out,letter==='a'?{status:'ok',assessment:'aligned'}:{status:'ok',assessment:'aligned',scene:'progress'});
     }
     state.time+=90001;bytes='f';await service.analyze();
-    service.stop();service.start({...task,step:'next step'});
+    service.stop();service.start({...task,multiFrame:true,step:'next step'});
     state.time+=60000;bytes='g';await service.analyze();
     service.configure({...config,endpoint:'https://other.example.test',protocol});
-    service.start(task);
+    service.start({...task,multiFrame:true});
     state.time+=60000;bytes='h';await service.analyze();
     assert.deepEqual(batches,['a','ab','abc','abcd','bcde','f','g','h']);
     assert.equal(service.status().frames,undefined);
@@ -305,7 +305,7 @@ test('a cancelled request is never reused as visual context',async()=>{
     assert.equal(Buffer.from(parts[1].source.data,'base64').toString(),'current');
     return {statusCode:200,data:{content:[{type:'text',text:'aligned'}]}};
   };
-  const service=make();service.configure(config);service.start(task);
+  const service=make();service.configure(config);service.start({...task,multiFrame:true});
   const request=service.analyze();
   await new Promise(resolve=>setImmediate(resolve));service.cancelFrame();
   assert.equal((await request).status,'panel_open');
@@ -316,7 +316,7 @@ test('a cancelled request is never reused as visual context',async()=>{
 test('repeated unproductive attempts require independent evidence and no new result',async()=>{
   const classify=async(content,change='repeat',novelty='same',relation='aligned')=>{
     const {service,state,task}=fixture();
-    service.configure(config);service.start(task);
+    service.configure(config);service.start({...task,multiFrame:true});
     state.answer=JSON.stringify({relation,change,novelty});
     const results=[];
     for(const letter of content){
@@ -348,7 +348,7 @@ test('small peripheral changes are not evidence of repeated attempts',()=>{
 
 test('structured output strictly excludes transcripts and untrusted fields',async()=>{
   const {service,state,task}=fixture();
-  service.configure(config);service.start(task);
+  service.configure(config);service.start({...task,multiFrame:true});
   const valid={relation:'aligned',change:'still',novelty:'unknown'};
   for(const extra of [{transcript:'private text'},{change:'anything'},{relation:'forged'},{novelty:'invented'}]){
     state.time+=60000;state.answer=JSON.stringify({...valid,...extra});
@@ -358,4 +358,64 @@ test('structured output strictly excludes transcripts and untrusted fields',asyn
   state.answer='```json\n'+JSON.stringify(valid)+'\n```';
   assert.deepEqual(await service.analyze(),{status:'ok',assessment:'aligned'});
   assert.equal(state.requests.at(-1).body.messages[0].content.length,2);
+});
+
+test('结果只属于本次配置，忽略中断和限速，重新配置后恢复待验证',async()=>{
+  const {service,state,task}=fixture();
+  service.configure(config);service.start(task);
+  assert.equal(service.status().verification,undefined);
+  await service.analyze();service.stop();assert.equal(service.status().verification,'ok');
+  service.start(task);await service.analyze();assert.equal(service.status().verification,'ok');
+  state.time+=60000;state.answer='sensitive raw data';await service.analyze();
+  assert.equal(service.status().verification,'invalid_response');
+  assert.doesNotMatch(JSON.stringify(service.status()),/sensitive|mock-key/);
+  service.configure(config);assert.equal(service.status().verification,undefined);
+});
+
+test('single-frame is the default, history is opt-in and never spans steps, even with identical names',async()=>{
+  for (const multiFrame of [undefined,true]){
+    const {state,options,make,task}=fixture();
+    const rows=[];
+    options.memory={append:entry=>rows.push(entry)};
+    const service=make();
+    service.configure(config);
+    service.start({...task,started:100,memory:true,multiFrame});
+    const read=async(step,stepIndex)=>{
+      state.time+=60000;
+      state.sources[1].thumbnail.toJPEG=()=>Buffer.from('mock '+state.time);
+      state.answer=JSON.stringify({relation:'aligned',change:'explore',novelty:'new',summary:'第 64 页'});
+      const v=await service.analyze({started:100,step,stepIndex});
+      assert.equal(v.status,'ok');
+      return v.scene||v.assessment;
+    };
+    const scenes=[];
+    for(const [step,id] of [['读图',0],['读图',0],['读图',1],['核对',1],['核对',1]])scenes.push(await read(step,id));
+    assert.deepEqual(state.requests.map(r=>r.body.messages[0].content.length-1),multiFrame?[1,2,1,1,2]:[1,1,1,1,1]);
+    assert.deepEqual(scenes,multiFrame?['aligned','explore','aligned','aligned','explore']:Array(5).fill('aligned'));
+    assert.equal(rows.length,5);
+    assert(rows.every(r=>r.summary==='第 64 页'));
+    assert.equal(rows.at(-1).step,'核对');
+    assert(!JSON.stringify(rows).includes('jpeg'));
+  }
+});
+
+test('combined mode accepts legacy formats and redacts unrelated summaries, rejects extra fields',async()=>{
+  const {state,options,make,task}=fixture();
+  const rows=[];
+  options.memory={append:entry=>rows.push(entry)};
+  const service=make();service.configure(config);
+  service.start({...task,memory:true,multiFrame:true,started:100});
+  for(const [reply,ok] of [
+    [{assessment:'aligned',summary:'第 64 页'},true],
+    [{relation:'mixed',change:'unknown',novelty:'unknown'},true],
+    [{relation:'off_task',change:'still',novelty:'same',summary:'私聊内容'},true],
+    [{relation:'aligned',change:'progress',novelty:'new',summary:'mock-key'},true],
+    [{relation:'aligned',change:'progress',novelty:'new',summary:'允许摘要',transcript:'私聊内容'},false]
+  ]){
+    state.time+=60000;state.answer=JSON.stringify(reply);
+    assert.equal((await service.analyze()).status,ok?'ok':'invalid_response');
+  }
+  assert.equal(rows.length,4);
+  assert.equal(rows[0].summary,'第 64 页');
+  assert.doesNotMatch(JSON.stringify(rows),/私聊内容|mock-key/);
 });

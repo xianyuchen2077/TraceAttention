@@ -14,6 +14,8 @@
   <script src="records.js" defer></script>
   <script src="vision-endpoint.js" defer></script>
   <script src="vision-settings.js" defer></script>
+  <script src="study-review.js" defer></script>
+  <script src="memory-reader.js" defer></script>
   <script src="records-settings.js" defer></script>
 </head>
 <body>
@@ -21,6 +23,9 @@
     <nav id="workspace-nav" aria-label="工作区" hidden>
       <button type="button" id="nav-records" aria-controls="records-page" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>任务记录
+      </button>
+      <button type="button" id="nav-memory" aria-controls="memory-page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg>学习记忆
       </button>
       <button type="button" id="nav-api" aria-controls="api-page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>API 设置
@@ -31,9 +36,59 @@
         <h1>任务记录<span class="cat-eyes" aria-hidden="true"></span></h1>
         <div id="records"></div>
       </div>
+      <div id="memory-page" hidden>
+        <h1>学习记忆<span class="cat-eyes" aria-hidden="true"></span></h1>
+        <p class="intro">从本机 Markdown 读档。画面摘要和复盘建议都可能有误，请对照课件确认。</p>
+        <div class="memory-actions">
+          <select id="memory-select" aria-label="选择学习记录"></select>
+          <button id="memory-refresh" type="button">重新读档</button>
+          <button id="memory-folder" type="button">打开文件夹</button>
+        </div>
+        <p id="memory-status" role="status"></p>
+        <div id="review" hidden>
+          <section>
+            <strong id="review-goal"></strong>
+            <p id="review-scope"></p>
+            <h2>反复出现的内容</h2>
+            <p id="review-repeats"></p>
+            <small>相同页码或相同摘要会合并。次数无法代表时长或掌握程度。</small>
+          </section>
+          <div class="review-heading"><h2 id="review-source">本地复盘草稿</h2>
+            <button id="review-preview" type="button">用 AI 整理…</button>
+          </div>
+          <div id="review-consent" hidden>
+            <strong>核对将要发送的文字</strong>
+            <p id="review-recipient"></p>
+            <p>本次只发送下列编号和摘要，可能产生费用。请先检查有无隐私信息。</p>
+            <p id="review-samples"></p>
+            <button id="review-send" type="button">确认发送一次</button>
+            <button id="review-cancel" type="button">取消</button>
+          </div>
+          <div id="review-suggestion" hidden>
+            <strong>AI 建议 · 请核实</strong>
+            <p id="review-result"></p>
+            <button id="review-adopt" type="button">替换总结、自测和步骤</button>
+            <button id="review-dismiss" type="button">保留原稿</button>
+          </div>
+          <p id="review-message" role="status"></p>
+          <label>学习内容<textarea id="review-overview" rows="3" maxlength="600"></textarea></label>
+          <label>合上课件，试着回答<textarea id="review-question" rows="2" maxlength="300"></textarea></label>
+          <label>我的疑问（可选，仅存本地）<input id="review-note" maxlength="400" placeholder="例如，Plan 0 如何表示先后顺序？"></label>
+          <label>下次复习 · 每行一步，最多 8 步<textarea id="review-steps" rows="4"></textarea></label>
+          <div class="actions">
+            <button id="review-plan" type="button">保存并放到首页</button>
+            <button id="review-save" type="button">只保存复盘</button>
+            <button id="review-reset" type="button">重新生成本地草稿</button>
+          </div>
+          <p id="review-save-status" role="status"></p>
+          <small>保存会更新本轮的复盘文件。首页只显示最近放入的计划，开始前可编辑。</small>
+        </div>
+        <div id="memory-content"></div>
+        <p class="intro">清理时请同时检查本轮的 study 和 review 文件。任务回顾单独保留。查看期间暂停屏幕分析。</p>
+      </div>
       <div id="api-page" hidden>
         <h1>API 设置<span class="cat-eyes" aria-hidden="true"></span></h1>
-        <p class="intro">为屏幕分析添加视觉模型。连接仅在本次运行期间有效，开始分析前需要在任务卡中确认。</p>
+        <p class="intro">为屏幕分析添加视觉模型。连接仅在本次运行期间有效，回到任务卡的「AI 屏幕分析」中选择间隔，确认接收方与保存方式后启动。</p>
         <p id="api-active" hidden>本轮屏幕分析正在运行。修改连接后，需要回到任务卡重新开启。</p>
         <form id="api-form" autocomplete="off">
           <fieldset id="api-fields" disabled>

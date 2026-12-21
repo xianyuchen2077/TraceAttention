@@ -100,9 +100,11 @@ function visionPage(){
   try{receiver=new URL(state.endpoint).host;}catch{}
   return mini('屏幕分析',
     (state.configured?'<p class="note" role="status">'+E(VisionSettings.verificationText(state.verification))+'</p>':'')+
-    '<p>定时向所选服务发送主猫开启时所在显示器的整屏截图、目标和当前步骤。并排窗口也会入图。任务卡或记录窗口打开时暂停。</p>'+
-    '<details><summary>怎样触发提醒？</summary><p>连续两次可能偏离，或多帧显示反复尝试时会核对。相似的历史标记可能让小猫多等一次。节点随返回点或回顾保存在本机。开启学习记忆后，核对和推进步骤时暂停，回到执行并收起窗口后继续。休息、结束、修改目标、锁屏或退出会停止分析。</p></details>'+
-    '<fieldset class="vision-fields"'+(state.busy?' disabled':'')+'>'+('<label>HTTPS 服务地址<input id="vision-endpoint" type="url" aria-describedby="vision-destination" autocomplete="off" spellcheck="false" value="'+E(state.endpoint)+'"></label>')+
+    '<p>定时发送主猫所在屏幕的整屏截图、目标和当前步骤。并排窗口也会入图。打开任务卡或记录窗时暂停。</p>'+
+    '<details><summary>提醒规则与文件保存</summary><p>连续两次可能无关或出现反复尝试时会核对。相似的历史标记可能让小猫多等一次。节点随返回点或回顾保存在本机。开启学习记忆后，核对和推进步骤时暂停，回到执行并收起窗口后继续。休息、结束、修改目标、锁屏或退出会停止分析。</p><p>学习记忆含时间、目标、步骤、判断和摘要。在「任务记录 → 学习记忆」读档，跳过回顾仍保留文件。截图只在内存暂存。</p></details>'+
+    '<fieldset class="vision-fields"'+(state.busy?' disabled':'')+'>'+
+    (state.configured?'<details><summary>编辑连接与密钥</summary>':'')+
+    ('<label>HTTPS 服务地址<input id="vision-endpoint" type="url" aria-describedby="vision-destination" autocomplete="off" spellcheck="false" value="'+E(state.endpoint)+'"></label>')+
     '<label>协议<select id="vision-protocol"><option value="">请选择</option>'+
     ['anthropic','openai'].map((p,i)=>'<option value="'+p+'" '+(state.protocol===p?'selected':'')+'>'+['Anthropic Messages','OpenAI Chat Completions'][i]+'</option>').join('')+'</select></label>'+
     '<small id="vision-destination">'+E(VisionSettings.addressHint(state.endpoint,state.protocol))+'</small>'+
@@ -110,13 +112,13 @@ function visionPage(){
     '<label>API 密钥<input type="password" id="vision-key" autocomplete="off" spellcheck="false" placeholder="'+(state.configured?'同一地址和协议可留空沿用':'输入密钥')+'"></label>'+
     '<small>连接配置仅在本次应用运行期间有效。更换地址或协议须重新输入密钥。</small>'+
     buttons(button('vision-configure','应用配置'),state.configured?button('vision-clear','清除配置与密钥'):'')+
-    (state.configured?'<p>接收方：<strong>'+E(receiver)+'</strong><br>截图范围：'+E(state.display || '主猫开启时所在的显示器')+'</p>'+
-      '<label>分析间隔<select id="vision-period">'+[1,3,5,10].map(n=>'<option value="'+n+'">每 '+n+' 分钟</option>').join('')+'</select></label>'+
-      '<label class="check"><input id="vision-multi" type="checkbox">比较连续画面（仅每 1 分钟可选）</label>'+
-      '<small>开启后每次发送当前画面和同一步骤最多 3 张旧图，用于识别进展、探索和反复尝试。旧图会重复发送，可能增加费用。仅在内存缓存，换步后不复用。</small>'+
+    (state.configured?'</details><p>接收方：<strong>'+E(receiver)+'</strong><br>截图范围：'+E(state.display || '主猫开启时所在的显示器')+'</p>'+
+      '<label class="vision-period">分析间隔<select id="vision-period">'+[1,3,5,10].map(n=>'<option value="'+n+'">每 '+n+' 分钟</option>').join('')+'</select></label>'+
+      '<label class="check"><input id="vision-multi" type="checkbox">比较连续画面（仅 1 分钟）</label>'+
+      '<small>同一步骤会重发最多 3 张旧图，可能增加费用。换步后不复用。</small>'+
       '<label class="check"><input id="vision-memory" type="checkbox" checked>本轮持续记录学习记忆</label>'+
-      '<small>每次把时间、目标、步骤、判断和可识别的学习摘要写入本地明文 Markdown。文件独立保留，跳过回顾也不会删除。可在「任务记录 → 学习记忆」读档。取消勾选则只分析当前一步，不写文件。</small>'+
-      '<label class="check"><input id="vision-consent" type="checkbox"><span id="vision-scope">同意本轮每次发送 1 张整屏截图和任务文字，在本机保存学习记忆</span></label>'+
+      '<small>摘要存为本地明文 Markdown。关闭后只分析当前一步，不写文件。</small>'+
+      '<label class="check vision-scope"><input id="vision-consent" type="checkbox"><span id="vision-scope">同意本轮每次发送 1 张整屏截图和任务文字，在本机保存学习记忆</span></label>'+
       button('vision-start','开始分析并收起',true):'')+
     '</fieldset>'+(state.denied && bridge.openRecordingSettings?button('vision-recording-settings','打开录屏设置'):'')+buttons(button('work-current','返回'))+'<p role="status">'+E(state.message)+'</p>');
 
@@ -494,6 +496,10 @@ document.addEventListener('input',event=>{
   if(consent)consent.checked=false;
 });
 document.addEventListener('change',event=>{
+  if(workPage==='vision' && event.target.id==='vision-consent'){
+    if(event.target.checked)notice.textContent='';
+    return;
+  }
   if(screen==='work' && workPage==='vision' && ['vision-memory','vision-period','vision-multi'].includes(event.target.id)){
     const multi=document.getElementById('vision-multi');
     multi.disabled=val('vision-period')!=='1';
@@ -661,7 +667,7 @@ document.addEventListener('click',async event=>{
         if(screen!=='work' || workPage!=='vision' || !vision || vision.state().busy)break;
         if(!vision.state().configured){notice.textContent='请先应用连接配置。';break;}
         if(val('vision-key') || val('vision-model').trim()!==vision.state().model || resolveVisionEndpoint(val('vision-endpoint').trim(),val('vision-protocol')).endpoint!==vision.state().endpoint || val('vision-protocol')!==vision.state().protocol){notice.textContent='请先应用修改后的配置。';break;}
-        if(!document.getElementById('vision-consent')?.checked){notice.textContent='请确认本轮截图的发送范围。';break;}
+        if(!document.getElementById('vision-consent')?.checked){document.getElementById('vision-consent')?.focus?.();notice.textContent='请确认本轮截图的发送范围。';break;}
         await vision.start(session,true,{memory:Boolean(document.getElementById('vision-memory')?.checked),
           multiFrame:Boolean(document.getElementById('vision-multi')?.checked),minutes:Number(val('vision-period'))});
         if(vision.state().active && screen==='work' && workPage==='vision'){

@@ -41,6 +41,12 @@ jobs:
         run: node scripts/verify-windows-pet-size.cjs
       - name: Verify the optional vision API using synthetic screen contents
         run: node scripts/verify-screen-vision.cjs
+      - name: Verify study memory, combined review and offline relaunch
+        if: runner.os == 'Windows'
+        run: node scripts/verify-study-memory.cjs
+      - name: Verify task recovery and undo across four launches
+        if: runner.os == 'Windows'
+        run: node scripts/verify-p4.cjs
 
       - name: Build and verify the macOS app
         if: runner.os == 'macOS'

@@ -202,6 +202,7 @@ if (!process.versions.electron) {
     assert.equal(panel.isVisible(),true);assert.equal((await status()).active,false);
     assert.equal(reads+requests,0);
     await js("document.getElementById('vision-consent').click()");
+    assert.equal(await js("document.getElementById('notice').textContent"),'');
     await action('vision-start');await until(()=>!panel.isVisible(),'Consented start did not hide task card');
     await until(async()=>await badge()==='屏幕分析中','Cat did not show active vision');
     await pause(850); // Production compositor-settling guard after hiding the task card.

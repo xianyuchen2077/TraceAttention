@@ -164,6 +164,9 @@ test('task card submits the rendered fields, identifies the receiver and reconfi
   assert.deepEqual(submitted,{...input,endpoint:'https://fixture.invalid/v1/chat/completions',expectedRevision:0});
   assert.match(view.html,/最终请求地址 · https:\/\/fixture\.invalid\/v1\/chat\/completions/);
   assert.match(view.html,/首次屏幕分析时将验证服务响应/);
+  assert.match(view.html,/<details><summary>编辑连接与密钥<\/summary>/);
+  assert.match(view.html,/重发最多 3 张旧图/);
+  assert.match(view.html,/明文 Markdown/);
   controls.get('vision-consent').checked=true;
   controls.get('vision-protocol').value='anthropic';
   handlers.input({target:{id:'vision-protocol'}});
@@ -182,7 +185,11 @@ test('task card submits the rendered fields, identifies the receiver and reconfi
   assert.match(view.html,/截图范围：测试屏二/);
   assert.equal(controls.get('vision-consent').checked,false);
   await click('vision-start');assert.equal(starts.length,1);
-  controls.get('vision-consent').checked=true;await click('vision-start');
+  assert.match(notice.textContent,/确认本轮截图/);
+  controls.get('vision-consent').checked=true;
+  handlers.change({target:{id:'vision-consent',checked:true,dataset:{}}});
+  assert.equal(notice.textContent,'');
+  await click('vision-start');
   assert.equal(starts[1].displayId,'2');
   controls.get('vision-consent').checked=true;
   x.bridge.visionStatus=async()=>({revision:2,configured:true,endpoint:'https://changed.invalid/api',model:'other',protocol:'openai',...preview});

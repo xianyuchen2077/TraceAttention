@@ -113,6 +113,12 @@ summary { font-weight: 600; }
 #pending-check { width: 100%; background: var(--blush); border-color: var(--ink); font-weight: 650; margin-bottom: 5px; }
 .setup-preview strong, .setup-preview span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .vision-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.vision-fields .vision-period { grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
+.vision-fields .check { margin-bottom: 2px; gap: 6px; }
+.vision-fields .check input { flex: none; margin: 2px 0; }
+.vision-fields > small { display: block; margin-bottom: 7px; line-height: 1.4; }
+.vision-fields .vision-scope { align-items: flex-start; margin: 7px 0; padding: 6px; border-radius: 7px; background: var(--lemon); }
+.vision-fields [data-action="vision-start"] { width: 100%; }
 
 .resume-card, .choice { margin: 6px 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .resume-card { background: var(--blush); }

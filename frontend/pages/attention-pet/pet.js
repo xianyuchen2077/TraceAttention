@@ -55,14 +55,18 @@ if (pet instanceof HTMLButtonElement) {
   pet.addEventListener('pointerleave', () => { delete pet.dataset.lean; });
 }
 
-function expression({ state, reminder, reminderReason, visionActive, reaction }) {
+function expression({ state, reminder, reminderReason, visionActive, reaction, trail }) {
   if (reminder) {
-    if (reminderReason === 'visual') return {pose:'activity', label:'视觉待核对', hint:'要看看刚才的节奏吗？'};
+    if (reminderReason === 'visual') {
+      const scene = trail?.at(-1);
+      const reason = scene === 'loop' ? '画面显示反复尝试' : scene === 'off_task' ? '连续画面可能无关' : '画面有变化';
+      return {pose:'activity', label:'视觉待核对', hint:reason + '，点我核对当前步骤'};
+    }
     if (reminderReason === 'activity') return {pose:'activity', label:'切换待核对', hint:'切换后已停留约一分钟，点我核对当前任务'};
     return {pose:'timed', label:'待检查', hint:'定时提醒，点我核对当前任务'};
   }
-  if (reaction === 'distracted') return {pose:'distracted', label:'慢慢来'};
-  if (reaction === 'disconnected') return {pose:'unavailable', label:'连接未就绪'};
+  if (reaction === 'distracted') return {pose:'distracted', label:'慢慢来', hint:'慢慢来，点我回到当前步骤'};
+  if (reaction === 'disconnected') return {pose:'unavailable', label:'连接未就绪', hint:'连接未就绪，点我查看屏幕分析设置与权限'};
   if (visionActive) return {pose:'sampling', label:'屏幕分析中'};
   return {pose:state, label:labels[state]};
 }
@@ -90,7 +94,7 @@ window.traceattention.onStatus?.(status => {
       return dot;
     }));
   }
-  const path = nodes.length ? ' · 画面变化 ' + nodes.map(key=>AttentionRhythm.scenes[key]).join(' → ') : '';
+  const path = nodes.length ? ' · 最近节奏（从左到右）' + nodes.map(key=>AttentionRhythm.scenes[key]).join(' → ') : '';
   pet.title = hint + path + '，按住猫身可拖动';
   pet.setAttribute('aria-label', hint + path);
 });

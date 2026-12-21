@@ -59,6 +59,7 @@ test('status changes without a pose change update both cats and the accessible b
     img.setAttribute=(k,v)=>img[k]=v;
     let status;
     vm.runInNewContext(source('../frontend/pages/attention-pet/pet.js'),{
+      AttentionRhythm:{scenes:{off_task:'可能无关',loop:'反复尝试'}},
       HTMLButtonElement:Button,document:{getElementById:id=>id==='pet'?pet:!companion && id==='status'?badge:null},
       window:{addEventListener(){},traceattention:{onStatus:fn=>status=fn}}
     });
@@ -67,6 +68,11 @@ test('status changes without a pose change update both cats and the accessible b
     assert.equal(img.src,'cat.svg#sampling');
     status({state:'off',visionActive:true,reminder:true,reminderReason:'visual'});
     assert.equal(img.src,'cat.svg#activity');
+    status({state:'off',visionActive:true,reminder:true,reminderReason:'visual',trail:['off_task','loop']});
+    if(!companion){
+      assert.match(pet.title,/反复尝试.*核对/);
+      assert.match(pet['aria-label'],/可能无关 → 反复尝试/);
+    }
     status({state:'off'});
     assert.equal(img.src,'cat.svg#off');
     status({state:'sampling',visionActive:true});

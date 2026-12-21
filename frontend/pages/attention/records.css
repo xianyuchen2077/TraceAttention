@@ -93,7 +93,8 @@ section > strong { font-size: 19px; line-height: 1.4; }
 #key-hint { margin-top: -8px; font-size: 12px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 #api-active { margin-top: 8px; padding: 6px 10px; border-radius: 7px; background: var(--blush); font-weight: 600; }
-#api-status { font-size: 13px; }
+#api-status { margin-top: 10px; font-size: 13px; }
+#api-destination { overflow-wrap: anywhere; font-size: 13px; }
 @media (max-width: 580px) {
   .model-row { grid-template-columns: 1fr; }
   .workspace { flex-direction: column; }

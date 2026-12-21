@@ -89,11 +89,13 @@
       </div>
       <div id="api-page" hidden>
         <h1>API 设置<span class="cat-eyes" aria-hidden="true"></span></h1>
-        <p class="intro">为屏幕分析添加视觉模型。连接仅在本次运行期间有效，回到任务卡的「AI 屏幕分析」中选择间隔，确认接收方与保存方式后启动。</p>
+        <p class="intro">选择支持图片的模型。连续画面需要支持多图输入。连接仅本次运行有效，应用配置后仍需在任务卡授权。</p>
+        <p id="api-status" role="status"></p>
+        <button id="api-reload" type="button" hidden>重新载入配置</button>
         <p id="api-active" hidden>本轮屏幕分析正在运行。修改连接后，需要回到任务卡重新开启。</p>
         <form id="api-form" autocomplete="off">
           <fieldset id="api-fields" disabled>
-            <button type="button" id="api-preset">填入 apiclaude.cc · gpt-6-luna</button>
+            <button type="button" id="api-preset">预填第三方服务 · apiclaude.cc · gpt-6-luna</button>
             <label for="api-endpoint">HTTPS 服务地址
               <input id="api-endpoint" type="url" placeholder="https://…" aria-describedby="api-destination" required spellcheck="false">
             </label>
@@ -113,15 +115,13 @@
             <label for="api-key">API 密钥
               <input id="api-key" type="password" autocomplete="off" aria-describedby="key-hint">
             </label>
-            <small id="key-hint">首次配置、更换地址或协议时需填写密钥。</small>
+            <small id="key-hint">首次配置、更换地址或协议时需填写密钥。应用配置不会发送截图。</small>
             <div class="actions">
               <button type="submit">应用配置</button>
               <button type="button" id="api-clear">清除配置</button>
             </div>
           </fieldset>
         </form>
-        <p id="api-status" role="status"></p>
-        <button id="api-reload" type="button" hidden>重新载入配置</button>
       </div>
     </main>
   </div>

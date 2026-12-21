@@ -104,6 +104,7 @@ function visionPage(){
     '<details><summary>提醒规则与文件保存</summary><p>连续两次可能无关或出现反复尝试时会核对。相似的历史标记可能让小猫多等一次。节点随返回点或回顾保存在本机。开启学习记忆后，核对和推进步骤时暂停，回到执行并收起窗口后继续。休息、结束、修改目标、锁屏或退出会停止分析。</p><p>学习记忆含时间、目标、步骤、判断和摘要。在「任务记录 → 学习记忆」读档，跳过回顾仍保留文件。截图只在内存暂存。</p></details>'+
     '<fieldset class="vision-fields"'+(state.busy?' disabled':'')+'>'+
     (state.configured?'<details><summary>编辑连接与密钥</summary>':'')+
+    '<label>API 服务商<select id="vision-provider">'+VisionSettings.providerOptions(state)+'</select></label>'+
     ('<label>HTTPS 服务地址<input id="vision-endpoint" type="url" aria-describedby="vision-destination" autocomplete="off" spellcheck="false" value="'+E(state.endpoint)+'"></label>')+
     '<label>协议<select id="vision-protocol"><option value="">请选择</option>'+
     ['anthropic','openai'].map((p,i)=>'<option value="'+p+'" '+(state.protocol===p?'selected':'')+'>'+['Anthropic Messages','OpenAI Chat Completions'][i]+'</option>').join('')+'</select></label>'+
@@ -352,6 +353,7 @@ function render() {
       view.innerHTML=rhythmPage();
     } else if(workPage==='vision' && vision){
       view.innerHTML=visionPage();
+      VisionSettings.setProvider('vision',VisionSettings.providerId(vision.state()),false);
     } else if(workPage==='menu'){
       view.innerHTML=mini('接下来要做什么？',buttons(button('work-branches','暂存旁支'),button('work-samples','活动线索'),button('work-timer','定时检查'),button('work-history','提醒记录'),session.mode==='recall'?button('recall','自由回忆'):session.mode==='deliver'?button('work-progress','交付进展'):'',button('edit','修改目标'),button('pause','休息 / 切换'),button('end','结束回顾'),back));
     } else if(workPage==='branches'){
@@ -496,6 +498,15 @@ document.addEventListener('input',event=>{
   if(consent)consent.checked=false;
 });
 document.addEventListener('change',event=>{
+  if(screen==='work' && workPage==='vision' && event.target.id==='vision-provider'){
+    VisionSettings.setProvider('vision',event.target.value,true);
+    const consent=document.getElementById('vision-consent');
+    if(consent)consent.checked=false;
+    const key=document.getElementById('vision-key');
+    key.placeholder=VisionSettings.needsKey(val('vision-endpoint'),val('vision-protocol'),vision.state())?'输入密钥':'同一地址和协议可留空沿用';
+    notice.textContent='请核对服务地址和模型，再应用配置。';
+    return;
+  }
   if(workPage==='vision' && event.target.id==='vision-consent'){
     if(event.target.checked)notice.textContent='';
     return;

@@ -141,3 +141,9 @@ section > strong { font-size: 19px; line-height: 1.4; }
 #memory-round h2 { margin: 10px 0 4px; }
 #memory-round .round-chart { max-height: 195px; overflow-y: auto; }
 #memory-round .rhythm-chart { margin-top: 0; }
+
+#api-extras { padding: 6px 10px; font-size: 13px; }
+#api-extras summary { color: var(--muted); }
+#api-preset { margin-top: 8px; }
+#api-fields input:read-only, #api-protocol:disabled { color: var(--muted); background: var(--paper); opacity: 1; }
+#api-provider { font-weight: 650; }

@@ -14,6 +14,7 @@
   <script defer src="vision-endpoint.js"></script>
   <script defer src="vision-settings.js"></script>
   <script defer src="vision-ui.js"></script>
+  <script defer src="panel-scale.js"></script>
   <script defer src="attention.js"></script>
 </head>
 <body>
@@ -24,6 +25,13 @@
       </button>
       <span>TraceAttention</span>
     </div>
+    <select id="panel-scale" aria-label="注意力面板缩放" title="等比例缩放注意力面板">
+      <option value="100">100%</option>
+      <option value="125">125%</option>
+      <option value="150">150%</option>
+      <option value="175">175%</option>
+      <option value="200">200%</option>
+    </select>
     <button type="button" data-action="reports" class="quiet">任务记录</button>
   </header>
   <main>

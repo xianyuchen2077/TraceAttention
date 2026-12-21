@@ -2,6 +2,42 @@
 
 const VisionSettings = (() => {
   const resolve = typeof module === 'object' ? require('./vision-endpoint.js').resolveVisionEndpoint : resolveVisionEndpoint;
+  const providers = {
+    openai:{label:'ChatGPT（OpenAI）',endpoint:'https://api.openai.com/v1/chat/completions',protocol:'openai',model:'gpt-4.1-mini'},
+    claude:{label:'Claude（Anthropic）',endpoint:'https://api.anthropic.com/v1/messages',protocol:'anthropic',model:'claude-haiku-4-5-20251001'},
+    gemini:{label:'Gemini（Google）',endpoint:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',protocol:'openai',model:'gemini-3.1-flash-lite'},
+    deepseek:{label:'DeepSeek',endpoint:'https://api.deepseek.com/chat/completions',protocol:'openai',model:'deepseek-flash'},
+    custom:{label:'自定义 API',endpoint:'',protocol:'',model:''}
+  };
+
+  function providerId(state) {
+    return Object.keys(providers).find(id=>providers[id].endpoint===state.endpoint &&
+      providers[id].protocol===state.protocol) || 'custom';
+  }
+
+  // Only fixed preset labels enter this markup. User values stay in the form controls.
+  function providerOptions(state) {
+    const selected=providerId(state);
+    return Object.entries(providers).map(([id,p])=>
+      '<option value="'+id+'"'+(id===selected?' selected':'')+'>'+p.label+'</option>').join('');
+  }
+
+  function setProvider(prefix, id, fill) {
+    const field=name=>document.getElementById(prefix+'-'+name);
+    if(!Object.hasOwn(providers,id))return;
+    const preset=providers[id];
+    field('provider').value=id;
+    field('endpoint').readOnly=id!=='custom';
+    field('protocol').disabled=id!=='custom';
+    if(fill){
+      field('key').value='';
+      for(const name of ['endpoint','protocol','model'])field(name).value=preset[name];
+      field('destination').textContent=addressHint(preset.endpoint,preset.protocol);
+    }
+    const extras=field('extras');
+    if(extras)extras.hidden=id!=='custom';
+  }
+
   const intervals = Object.freeze([10,60,180,300,600]);
   const periodLabel = seconds => seconds < 60 ? seconds+' 秒' : (seconds/60)+' 分钟';
   const supportsSequence = seconds => seconds === 10 || seconds === 60;
@@ -56,6 +92,6 @@ const VisionSettings = (() => {
     return '最近分析失败 · '+(hints[code] || '请检查截图权限、显示器和网络')+'。可继续手动检查。';
   }
 
-  return {intervals, intervalSeconds, periodLabel, supportsSequence, verificationText, addressHint, needsKey, validate, fieldError};
+  return {providers, providerId, providerOptions, setProvider, intervals, intervalSeconds, periodLabel, supportsSequence, verificationText, addressHint, needsKey, validate, fieldError};
 })();
 if (typeof module === 'object') module.exports = VisionSettings;

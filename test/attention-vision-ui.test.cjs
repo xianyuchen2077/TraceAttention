@@ -171,6 +171,8 @@ test('task card submits the rendered fields, identifies the receiver and reconfi
   assert.equal(statuses.at(-1).reaction,undefined);
   await click('vision-open');
   assert.equal(statuses.at(-1).reaction,'disconnected');
+  assert.match(view.html,/id="vision-provider"/);
+  for(const label of ['ChatGPT','Claude','Gemini','DeepSeek','自定义 API'])assert.ok(view.html.includes(label));
   assert.match(view.html,/<label>HTTPS 服务地址<input id="vision-endpoint"/);
   assert.match(view.html,/<label>视觉模型 ID<input id="vision-model"/);
   assert.match(view.html,/data-action="vision-recording-settings"/);

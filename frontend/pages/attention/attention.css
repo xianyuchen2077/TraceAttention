@@ -12,15 +12,16 @@ header {
   align-items: center;
   justify-content: space-between;
   flex: 0 0 32px;
-  padding: 0 10px 0 6px;
+  padding: 0 7px 0 3px;
+  gap: 4px;
   color: var(--surface);
   background: var(--ink);
 }
-.brand { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: 1px; font-size: 12px; font-weight: 700; }
 .brand .panel-close {
   display: grid;
   place-items: center;
-  width: 30px;
+  width: 25px;
   height: 24px;
   padding: 0;
   border: 0;
@@ -31,7 +32,7 @@ header {
 .panel-close:hover, .panel-close:focus-visible { background: #34332c; }
 .panel-close:is(:hover, :focus-visible) .cat-eyes { visibility: hidden; }
 .panel-close:is(:hover, :focus-visible)::after { content: "×"; position: absolute; font: 19px/1 system-ui, sans-serif; }
-.quiet { padding: 2px 8px; min-height: 0; font-size: 11px; color: var(--lemon); background: transparent; border-color: #67634d; }
+.quiet { padding: 3px 6px; white-space: nowrap; min-height: 0; font-size: 11px; color: var(--lemon); background: transparent; border-color: #67634d; }
 .quiet:hover { color: var(--ink); background: var(--lemon); }
 header :focus-visible { outline-color: var(--lemon); }
 main { display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -130,3 +131,21 @@ summary { font-weight: 600; }
 #vision-controls small { display: block; margin-top: 4px; }
 .study-hint { white-space: pre-line; padding: 6px 8px; border-left: 3px solid var(--ink); background: var(--lemon); overflow-wrap: anywhere; }
 #vision-controls .note { color: var(--ink); }
+
+#vision-endpoint:read-only, #vision-protocol:disabled { color: var(--muted); background: var(--paper); opacity: 1; }
+#vision-provider { font-weight: 650; }
+
+/* Scale only the card, keeping the other file:// windows at their own size. */
+body {
+  --panel-scale: 1;
+  transform-origin: top left;
+  transform: scale(var(--panel-scale));
+  width: calc(100% / var(--panel-scale));
+  height: calc(100% / var(--panel-scale));
+}
+#panel-scale {
+  width: 61px; flex: none; font-size: 11px; padding: 2px 1px 2px 4px;
+  border: 1px solid #67634d; border-radius: 7px; background: var(--ink);
+  color: var(--surface); cursor: pointer; font-variant-numeric: tabular-nums;
+}
+#panel-scale:hover { border-color: var(--lemon); }

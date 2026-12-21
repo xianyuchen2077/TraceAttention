@@ -39,6 +39,8 @@ body {
 }
 
 .pet-badge {
+  transform: scale(1.5);
+  transform-origin: center top;
   grid-row: 1;
   display: inline-flex;
   align-self: start;

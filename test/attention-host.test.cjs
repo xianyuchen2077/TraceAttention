@@ -115,38 +115,55 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   assert.equal(panel.isVisible(), true);
   assert.equal(panel.options.parent, pet);
   assert.equal(panel.options.frame, false);
-  assert.deepEqual([pet.bounds.width,pet.bounds.height,panel.bounds.width,panel.bounds.height], [108,112,268,250]);
-  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [586,686,506,436]);
+  assert.deepEqual([pet.bounds.width,pet.bounds.height,panel.bounds.width,panel.bounds.height], [162,168,268,250]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [559,630,506,380]);
+  const scalePanel=handlers.get('traceattention:scalePanel');
+  const fromPanel={sender:panel.webContents,senderFrame:panel.webContents.mainFrame};
+  assert.equal(scalePanel(sender,150),false);
+  for(const bad of [999,0,'150',NaN])assert.equal(scalePanel(fromPanel,bad),false);
+  assert.equal(scalePanel(fromPanel,150),1.5);
+  assert.deepEqual([panel.bounds.width,panel.bounds.height,panel.bounds.x,panel.bounds.y],[402,375,439,255]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y],[559,630]);
+  assert.equal(scalePanel(fromPanel,200),2);
+  assert.deepEqual([panel.bounds.width,panel.bounds.height],[536,500]);
+  area={...area,width:400,height:420};
+  screen.emit('display-metrics-changed');
+  assert(panel.bounds.x>=0 && panel.bounds.y>=0 && panel.bounds.width<=400 && panel.bounds.height<=420);
+  assert(Math.abs(panel.bounds.width/panel.bounds.height-268/250)<.005);
+  area={...area,width:1280,height:800};
+  screen.emit('display-metrics-changed');
+  assert.deepEqual([panel.bounds.width,panel.bounds.height],[536,500]);
+  scalePanel(fromPanel,100);
   area = {...area, height:760};
   screen.emit('display-metrics-changed');
-  assert.deepEqual([pet.bounds.y,panel.bounds.y], [646,396]);
+  assert.deepEqual([pet.bounds.y,panel.bounds.y], [590,340]);
   area = {...area, height:800};
   screen.emit('display-metrics-changed');
   listeners.get('traceattention:dragStart')(sender,0.5,0.5);
   cursor = {x:490,y:390};
   listeners.get('traceattention:dragMove')(sender, cursor.x, cursor.y);
-  assert.deepEqual([pet.bounds.x,pet.bounds.y], [436,334]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y], [409,306]);
   assert.equal(panel.isVisible(),true);
-  assert.deepEqual([panel.bounds.x,panel.bounds.y], [356,446]);
+  assert.deepEqual([panel.bounds.x,panel.bounds.y], [356,474]);
   // Follow the pointer across the seam even while most of the cat would still overlap the old screen.
   const primary = area;
   const secondary = {...area,x:-1280};
   screen.getDisplayNearestPoint = point => ({workArea:point.x < 0 ? secondary : primary});
   cursor = {x:-1,y:390};
   listeners.get('traceattention:dragMove')(sender, cursor.x, cursor.y);
-  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y],[-108,334,-268,446]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y],[-162,306,-268,474]);
   cursor = {x:4000,y:4000};
   listeners.get('traceattention:dragMove')(sender, cursor.x, cursor.y);
-  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [1172,688,1012,438]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [1118,632,1012,382]);
   listeners.get('traceattention:dragEnd')(sender);
   cursor = {x:-4000,y:-4000};
   listeners.get('traceattention:dragMove')(sender, cursor.x, cursor.y);
-  assert.equal(pet.bounds.x,1172);
+  assert.equal(pet.bounds.x,1118);
   area = {x:-1280,y:0,width:1280,height:800};
   screen.emit('display-removed');
-  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [-108,688,-268,438]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y,panel.bounds.x,panel.bounds.y], [-162,632,-268,382]);
   app.emit('second-instance');
-  assert.deepEqual([pet.bounds.x,pet.bounds.y], [-108,688]);
+  assert.deepEqual([pet.bounds.x,pet.bounds.y], [-162,632]);
   handlers.get('traceattention:hidePanel')(sender);
   assert.equal(panel.isVisible(),true);
   open(sender);
@@ -342,7 +359,7 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     const displayAt = point => point.x < 0 ? left : right;
     sub.mock.method(screen, 'getDisplayNearestPoint', displayAt);
     sub.mock.method(screen, 'getDisplayMatching', displayAt);
-    const expected = [[pet,108,112], [panel,268,250], [companion,39,37]];
+    const expected = [[pet,162,168], [panel,268,250], [companion,39,37]];
 
     // Chromium encloses both edges when converting a rect to pixels and back to DIPs.
     function roundTrip(start, length, scale) {
@@ -392,9 +409,9 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
       });
     }
     move(1279, 799);
-    checkPositions([[1172,688], [1012,438], [1236,756]]);
+    checkPositions([[1118,632], [1012,382], [1236,756]]);
     move(-1023, -127);
-    checkPositions([[-1024,-128], [-1024,-16], [-1019,-121]]);
+    checkPositions([[-1024,-128], [-1024,40], [-1019,-121]]);
     listeners.get('traceattention:dragEnd')(sender);
     for (const [win,width,height] of expected) {
       const requests = writes.get(win);
@@ -407,16 +424,25 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   });
 });
 
+test('a scaled Windows work area must stay on its monitor even when Electron returns unscaled work coordinates',()=>{
+  const display={scaleFactor:1.5,bounds:{x:0,y:0,width:1138,height:640},
+    workArea:{x:0,y:0,width:1707,height:912}};
+  assert.deepEqual(dockPosition(display,'win32'),{x:488,y:440});
+  assert.deepEqual(dockPosition({...display,workArea:{x:0,y:0,width:1138,height:608}},'win32'),{x:488,y:440});
+  assert.deepEqual(dockPosition({...display,bounds:{x:1138,y:0,width:1706,height:960},
+    workArea:{x:1706,y:0,width:2561,height:1392}},'win32'),{x:1910,y:760});
+});
+
 test('docks on the usable side of the system bar across display layouts', () => {
   const bounds = {x:-1280,y:0,width:1280,height:800};
   function point(x,y,width,height,platform='win32') {
     return dockPosition({bounds,workArea:{x,y,width,height}},platform);
   }
-  assert.deepEqual(point(-1280,24,1280,720,'darwin'), {x:-694,y:632});
-  assert.deepEqual(point(-1280,40,1280,760), {x:-694,y:40});
-  assert.deepEqual(point(-1240,24,1240,776,'darwin'), {x:-1240,y:356});
-  assert.deepEqual(point(-1280,0,1240,800), {x:-148,y:344});
-  assert.deepEqual(point(-1280,24,1280,776,'darwin'), {x:-694,y:686});
+  assert.deepEqual(point(-1280,24,1280,720,'darwin'), {x:-721,y:576});
+  assert.deepEqual(point(-1280,40,1280,760), {x:-721,y:40});
+  assert.deepEqual(point(-1240,24,1240,776,'darwin'), {x:-1240,y:328});
+  assert.deepEqual(point(-1280,0,1240,800), {x:-202,y:316});
+  assert.deepEqual(point(-1280,24,1280,776,'darwin'), {x:-721,y:630});
 });
 
 test('records preload exposes configuration and scoped review operations and sends revision-only notifications',async()=>{

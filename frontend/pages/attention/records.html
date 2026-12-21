@@ -89,13 +89,19 @@
       </div>
       <div id="api-page" hidden>
         <h1>API 设置<span class="cat-eyes" aria-hidden="true"></span></h1>
-        <p class="intro">选择支持图片的模型。连续画面需要支持多图输入。连接仅本次运行有效，应用配置后仍需在任务卡授权。</p>
+        <p class="intro">选择服务商后填写对应的 API 密钥。可修改模型 ID，连续画面需要支持多图的模型。配置仅本次运行有效。</p>
         <p id="api-status" role="status"></p>
         <button id="api-reload" type="button" hidden>重新载入配置</button>
         <p id="api-active" hidden>本轮屏幕分析正在运行。修改连接后，需要回到任务卡重新开启。</p>
         <form id="api-form" autocomplete="off">
           <fieldset id="api-fields" disabled>
-            <button type="button" id="api-preset">预填第三方服务 · apiclaude.cc · gpt-6-luna</button>
+            <label for="api-provider">API 服务商
+              <select id="api-provider"></select>
+            </label>
+            <details id="api-extras">
+              <summary>第三方服务示例</summary>
+              <button type="button" id="api-preset">预填 apiclaude.cc · gpt-6-luna</button>
+            </details>
             <label for="api-endpoint">HTTPS 服务地址
               <input id="api-endpoint" type="url" placeholder="https://…" aria-describedby="api-destination" required spellcheck="false">
             </label>
@@ -104,7 +110,7 @@
                 <select id="api-protocol" required>
                   <option value="">请选择协议</option>
                   <option value="anthropic">Anthropic Messages</option>
-                  <option value="openai">OpenAI Chat Completions</option>
+                  <option value="openai">OpenAI Chat Completions（兼容）</option>
                 </select>
               </label>
               <label for="api-model">视觉模型 ID

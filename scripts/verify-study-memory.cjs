@@ -88,6 +88,10 @@ if (!process.versions.electron) {
     const getWindow=suffix=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith(suffix));
     const panel=getWindow('/attention/index.html'),pet=getWindow('/attention-pet/pet.html');
     assert(panel && pet);
+    // Allow scripted cat clicks while the test windows pass real desktop clicks through.
+    pet.setIgnoreMouseEvents(true);
+    const scaled=()=>panel.webContents.executeJavaScript(
+      "document.getElementById('panel-scale').value==='150' && Math.abs(document.querySelector('header').getBoundingClientRect().height-48)<1 && Math.abs(innerWidth-402)<3");
     const js=code=>panel.webContents.executeJavaScript(code);
     const action=name=>js('document.querySelector('+JSON.stringify('[data-action="'+name+'"]')+').click()');
     const cat=()=>pet.webContents.executeJavaScript('document.getElementById("pet").click()');
@@ -102,6 +106,7 @@ if (!process.versions.electron) {
     await blank();
     if(process.env.TRACEATTENTION_VISION_PHASE==='relaunch'){
       await cat();await until(()=>panel.isVisible(),'Relaunch failed');
+      await until(scaled,'Panel zoom did not persist across launches');
       await action('reports');
       await until(()=>getWindow('/attention/records.html')?.isVisible(),'No records after relaunch');
       const win=getWindow('/attention/records.html');
@@ -129,6 +134,8 @@ if (!process.versions.electron) {
     const loaded=new Promise(resolve=>panel.webContents.once('did-finish-load',resolve));
     panel.reload();await loaded;debuggerClient.detach();
     await cat();await until(()=>panel.isVisible(),'Task card did not open');
+    await js("(()=>{const s=document.getElementById('panel-scale');s.value='150';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await until(scaled,'Panel did not scale to 150%');
     await js("(()=>{const s=document.getElementById('quick-task');s.selectedIndex=2;s.dispatchEvent(new Event('change',{bubbles:true}));})()");
     await action('start');
     const currentStep=()=>js("document.querySelector('#view .focus h2')?.textContent");

@@ -86,6 +86,7 @@ if (!process.versions.electron) {
     const getWindow=suffix=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith(suffix));
     const panel=getWindow('/attention/index.html'),pet=getWindow('/attention-pet/pet.html');
     assert(panel && pet);
+    pet.setIgnoreMouseEvents(true);
     const js=code=>panel.webContents.executeJavaScript(code);
     const preview = async (win,name) => {
       if (!process.env.TRACEATTENTION_PREVIEW_RHYTHM) return;
@@ -141,7 +142,35 @@ if (!process.versions.electron) {
     await until(()=>recordsJs("!document.getElementById('api-fields').disabled"),'Settings did not load');
     for(const field of ['endpoint','protocol','model','key'])
       assert.equal(await recordsJs("document.getElementById('api-"+field+"').value"),'');
+    for (const [id,domain,protocol] of [['openai','api.openai.com','openai'],['claude','api.anthropic.com','anthropic'],
+        ['gemini','generativelanguage.googleapis.com','openai'],['deepseek','api.deepseek.com','openai'],['custom','','']]){
+      for(const [execute,prefix] of [[recordsJs,'api'],[js,'vision']]){
+        const response=await execute(`(()=>{
+          const get=name=>document.getElementById('${prefix}-'+name);
+          get('key').value='discard-me';
+          get('provider').value='${id}';
+          get('provider').dispatchEvent(new Event('change',{bubbles:true}));
+          const url=get('endpoint').value;
+          return [url?new URL(url).hostname:'',get('protocol').value,!!get('model').value,
+            get('endpoint').readOnly,get('protocol').disabled,get('key').value,get('destination').textContent.includes(url)];
+        })()`);
+        assert.deepEqual(response,[domain,protocol,!!domain,!!domain,!!domain,'',true]);
+      }
+    }
+    assert.equal(reads+requests,0);
     await recordsJs(`(()=>{
+      const provider=document.getElementById('api-provider');
+      provider.value='gemini';provider.dispatchEvent(new Event('change',{bubbles:true}));
+      document.getElementById('api-key').value='test-preset-only';
+      document.getElementById('api-form').requestSubmit();
+    })()`);
+    await until(()=>js("document.getElementById('vision-provider')?.value==='gemini' && !!document.getElementById('vision-consent')"),'Preset did not reach task card');
+    await until(()=>recordsJs("!document.getElementById('api-fields').disabled"),'Preset remained disabled');
+    assert.equal(await js("document.getElementById('vision-key').value"),'');
+    assert.equal((await status()).active,false);assert.equal(reads+requests,0);
+    await recordsJs(`(()=>{
+      const provider=document.getElementById('api-provider');
+      provider.value='custom';provider.dispatchEvent(new Event('change',{bubbles:true}));
       const form=document.getElementById('api-form');
       document.getElementById('api-key').value='a-different-provider';
       document.getElementById('api-preset').click();

@@ -61,7 +61,7 @@ if (!process.versions.electron) {
     }
     console.log('Window metrics', {scale:screen.getDisplayMatching(pet.getBounds()).scaleFactor,
       pet:pet.getContentSize(), companion:companion.getContentSize(), panel:panel.getContentSize()});
-    assert.deepEqual(pet.getContentSize(), [108,112], 'Main cat logical size changed');
+    assert.deepEqual(pet.getContentSize(), [162,168], 'Main cat logical size changed');
     assert.deepEqual(companion.getContentSize(), [39,37], 'Cursor companion logical size changed');
     assert.equal(companion.isFocusable(), false, 'Cursor companion must not accept focus');
     assert.equal(ignoresMouse.get(companion), true, 'Cursor companion did not enable native mouse pass-through');
@@ -69,6 +69,8 @@ if (!process.versions.electron) {
       const el = document.querySelector('#pet'), image = el.querySelector('img');
       return {pose:el.dataset.pose, src:image.src, loaded:image.complete && image.naturalWidth > 0};
     })()`);
+    // Programmatic clicks still exercise the real button without intercepting the user's mouse.
+    pet.setIgnoreMouseEvents(true);
     const catClick = () => pet.webContents.executeJavaScript("document.getElementById('pet').click()");
     const panelJS = async source => {
       const result = await panel.webContents.executeJavaScript('(async()=>{try{return {value:await (' + source + ')};}catch(e){return {error:e.stack || String(e)};}})()');

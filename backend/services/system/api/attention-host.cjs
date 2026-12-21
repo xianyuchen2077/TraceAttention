@@ -7,9 +7,10 @@ const { createMacActivity } = require('../../focus/api/mac-activity.cjs');
 const { createScreenMemory } = require('../../focus/api/screen-memory.cjs');
 const { createScreenVision } = require('../../focus/api/screen-vision.cjs');
 
-const petSize = {width:108, height:112};
+const petSize = {width:162, height:168};
 const companionSize = {width:39, height:37};
-const panelSize = {width:268, height:250};
+const basePanel = {width:268, height:250};
+const panelScales = [100,125,150,175,200];
 // On macOS a floating panel can overlay another app's native full-screen window.
 const petWindowType = process.platform === 'darwin' ? {type:'panel'} : {};
 // Let the cats join Spaces without converting the entire app into a Dock-hidden agent.
@@ -25,9 +26,25 @@ function placeWindow(win, x, y, size) {
   win.setBounds({x, y, ...size});
 }
 
-// Electron reports display and work-area rectangles in device-independent pixels.
+// Under forced Windows DPI, Electron may return DIP bounds but physical work-area
+// coordinates. Only convert when the reported rectangle cannot fit the display.
+function workAreaFor(display, platform = process.platform) {
+  const {bounds, workArea:area, scaleFactor:scale}=display;
+  if(platform!=='win32' || !bounds || !(scale>1) ||
+      (area.width<=bounds.width+2 && area.height<=bounds.height+2))return area;
+  const rect={};
+  for(const [axis,size] of [['x','width'],['y','height']]){
+    const start=bounds[axis], end=start+bounds[size];
+    const lo=Math.round(area[axis]/scale), hi=Math.round((area[axis]+area[size])/scale);
+    if(lo<start-2 || hi>end+2 || hi<=lo)return area;
+    rect[axis]=Math.abs(lo-start)<=1 ? start : lo;
+    rect[size]=(Math.abs(hi-end)<=1 ? end : hi)-rect[axis];
+  }
+  return rect;
+}
+
 function dockPosition(display, platform = process.platform) {
-  const area = display.workArea, bounds = display.bounds || area;
+  const area = workAreaFor(display,platform), bounds = display.bounds || area;
   const left = area.x - bounds.x, right = bounds.x + bounds.width - area.x - area.width;
   const bottom = bounds.y + bounds.height - area.y - area.height;
   const top = platform === 'darwin' ? 0 : area.y - bounds.y; // macOS menu bar is independent of the Dock.
@@ -80,7 +97,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     acceptFirstMouse: true });
   pet.setAlwaysOnTop(true, 'floating');
   if (process.platform === 'darwin') pet.setVisibleOnAllWorkspaces(true, macWorkspaceOptions);
-  const panel = create('panel', { ...panelSize, title: 'TraceAttention', parent: pet,
+  const panel = create('panel', { ...basePanel, title: 'TraceAttention', parent: pet,
     frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     alwaysOnTop: true, skipTaskbar: true });
   const petDisplay = () => screen.getDisplayMatching(pet.getBounds());
@@ -106,7 +123,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   let followTimer;
   function followCursor() {
     const point = screen.getCursorScreenPoint();
-    const area = screen.getDisplayNearestPoint(point).workArea;
+    const area = workAreaFor(screen.getDisplayNearestPoint(point));
     function offset(value, start, extent, size, gap) {
       const end = start + extent;
       const position = value + gap + size <= end ? value + gap : value - gap - size;
@@ -159,21 +176,36 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   app.on('before-quit', () => { quitting = true; vision.clear(); clearInterval(tickTimer); stopFollowing(); });
   pet.on('closed', () => { if (!quitting) app.quit(); });
   let aligning = false;
+  let preferredScale=100, appliedScale=1;
+  ipcMain.handle('traceattention:scalePanel',(event,percent)=>{
+    if(!owned(event,'panel') || !panelScales.includes(percent))return false;
+    preferredScale=percent;
+    align();
+    // A reloaded panel needs the effective scale even if its bounds are unchanged.
+    return appliedScale;
+  });
   function align(position = pet.getBounds(), targetDisplay) {
     if (aligning) return;
     aligning = true;
     try {
-      const display = (targetDisplay || screen.getDisplayMatching({...position, ...petSize})).workArea;
+      const display = workAreaFor(targetDisplay || screen.getDisplayMatching({...position, ...petSize}));
       const clamp = (v, min, max) => Math.round(Math.max(min, Math.min(max, v)));
       const x = clamp(position.x, display.x, display.x + display.width - petSize.width);
       const y = clamp(position.y, display.y, display.y + display.height - petSize.height);
       placeWindow(pet, x, y, petSize);
+      // Always compute from the design size to avoid accumulating fractional DPI rounding.
+      const scale=Math.min(preferredScale/100,display.width/basePanel.width,display.height/basePanel.height);
+      const panelSize={width:Math.round(basePanel.width*scale),height:Math.round(basePanel.height*scale)};
       const panelX = clamp(x + (petSize.width - panelSize.width) / 2, display.x, display.x + display.width - panelSize.width);
       const below = display.y + display.height - y - petSize.height;
       const above = y - display.y;
       const preferredY = below >= panelSize.height || below >= above ? y + petSize.height : y - panelSize.height;
       const panelY = clamp(preferredY, display.y, display.y + display.height - panelSize.height);
       placeWindow(panel, panelX, panelY, panelSize);
+      if(scale!==appliedScale){
+        appliedScale=scale;
+        panel.webContents.send('traceattention:panelScaleChanged',scale);
+      }
     } finally { aligning = false; }
   }
   pet.on('move', () => align());

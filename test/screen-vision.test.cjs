@@ -441,3 +441,38 @@ test('10 秒模式按授权频率限流，四帧按秒计时，间隔超过 40 �
   assert.equal(await read(1),'ok');
   assert.equal(state.captures.length,6);
 });
+
+test('official presets send supported image blocks and never transfer a key between providers',async()=>{
+  const {providers,providerId}=require('../frontend/pages/attention/vision-settings.js');
+  const {options,make,task,state:clock}=fixture();
+  const requests=[];
+  options.request=async p=>{
+    requests.push(p);
+    return {statusCode:200,data:{content:[{type:'text',text:'aligned'}],choices:[{message:{content:'aligned'}}]}};
+  };
+  const service=make();
+  for(const [id,url,protocol] of [
+    ['openai','https://api.openai.com/v1/chat/completions','openai'],
+    ['claude','https://api.anthropic.com/v1/messages','anthropic'],
+    ['gemini','https://generativelanguage.googleapis.com/v1beta/openai/chat/completions','openai'],
+    ['deepseek','https://api.deepseek.com/chat/completions','openai']
+  ]){
+    const preset=providers[id];
+    assert.equal(preset.endpoint,url);
+    assert.equal(preset.protocol,protocol);
+    assert.equal(providerId({...preset,model:'alternate'}),id);
+    assert.equal(providerId({...preset,endpoint:url+'/proxy'}),'custom');
+    assert.equal(service.configure(preset).field,'key');
+    assert.equal(service.configure({...preset,key:id+'-secret'}).status,'ok');
+    assert.equal(service.start(task).status,'ok');
+    const result=await service.analyze();
+    assert.equal(result.status,'ok');
+    const {headers,endpoint,body}=requests.at(-1);
+    assert.equal(endpoint,url);
+    assert.equal(body.model,preset.model);
+    assert.equal(headers['x-api-key']||headers.Authorization,id==='claude'?'claude-secret':'Bearer '+id+'-secret');
+    assert.equal(body.messages.at(-1).content[1].type,id==='claude'?'image':'image_url');
+    assert.deepEqual(body.thinking,id==='deepseek'?{type:'disabled'}:undefined);
+    service.stop();clock.time+=60000;
+  }
+});

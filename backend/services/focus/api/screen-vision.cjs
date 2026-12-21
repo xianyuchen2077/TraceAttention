@@ -5,14 +5,19 @@ const {prompt:reviewPrompt,parseDraft}=require('./study-review.cjs');
 const {safeSummary,validId}=require('./screen-memory.cjs');
 const {resolveVisionEndpoint} = require('../../../../frontend/pages/attention/vision-endpoint.js');
 
-const {intervalSeconds,supportsSequence} = require('../../../../frontend/pages/attention/vision-settings.js');
+const {intervalSeconds,supportsSequence,providers} = require('../../../../frontend/pages/attention/vision-settings.js');
 const JPEG_LIMIT = 768 * 1024;
 const RESPONSE_LIMIT = 16 * 1024;
 const ERROR_LIMIT = 4 * 1024;
 const MODEL_ERROR_STATUSES = new Set([400, 404, 422]);
 const MODEL_ERRORS = new Set(['model_not_found', 'invalid_model']);
 const {sequencePrompt,parseAnswer,fingerprint,classify,sequence}=require('./screen-sequence.cjs');
-function tokenBudget(model,limit){
+function tokenBudget(endpoint,model,limit){
+  // The short classification budget is for the answer, not a reasoning trace.
+  if(endpoint===providers.deepseek.endpoint && model===providers.deepseek.model)
+    return {max_tokens:limit,thinking:{type:'disabled'}};
+  if(endpoint===providers.gemini.endpoint && model===providers.gemini.model)
+    return {max_tokens:Math.max(512,limit)};
   return /^gpt-[56]/.test(model)?{max_completion_tokens:Math.max(512,limit)}:{max_tokens:limit};
 }
 const SYSTEM = [
@@ -235,7 +240,7 @@ function createScreenVision(electron, options = {}) {
         body = {model,max_tokens:limit,system,messages:[user]};
       } else {
         headers.Authorization = 'Bearer ' + key;
-        const budget=tokenBudget(model,limit);
+        const budget=tokenBudget(endpoint,model,limit);
         body = {model,...budget,messages:[{role:'system',content:system},user]};
       }
       if (!captureAllowed()) return {status:'panel_open'};
@@ -287,7 +292,7 @@ function createScreenVision(electron, options = {}) {
       if(!snapshot || snapshot.digest!==input.digest)return {status:'changed'};
       if(snapshot.samples.some(s=>s.text.includes(key)))return {status:'invalid_input'};
       const headers={'Content-Type':'application/json'};
-      const body={model,...(protocol==='anthropic'?{max_tokens:650}:tokenBudget(model,650)),messages:[{role:'user',content:JSON.stringify(snapshot.samples)}]};
+      const body={model,...(protocol==='anthropic'?{max_tokens:650}:tokenBudget(endpoint,model,650)),messages:[{role:'user',content:JSON.stringify(snapshot.samples)}]};
       if(protocol==='anthropic'){
         headers['x-api-key']=key;
         headers['anthropic-version']='2023-06-01';

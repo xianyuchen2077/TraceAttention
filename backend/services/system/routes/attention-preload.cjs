@@ -8,6 +8,8 @@ const subscribe = name => fn => {
   return () => ipcRenderer.removeListener('traceattention:' + name, handler);
 };
 contextBridge.exposeInMainWorld('traceattention', {
+  scalePanel: percent=>ipcRenderer.invoke('traceattention:scalePanel',percent),
+  onPanelScaleChanged:subscribe('panelScaleChanged'),
   publishStatus: ({state, reminder, reminderReason, reaction, trail}) => ipcRenderer.invoke('traceattention:publishStatus', {state, reminder, reminderReason, reaction, trail}),
   setTickEnabled: enabled => ipcRenderer.invoke('traceattention:setTickEnabled', enabled === true),
   onStatus: subscribe('status'), onTick: subscribe('tick'), onOpenReminder: subscribe('openReminder'),

@@ -25,6 +25,7 @@
     endpoint.value = savedEndpoint = state.endpoint || '';
     protocol.value = savedProtocol = state.protocol || '';
     model.value = state.model || '';
+    VisionSettings.setProvider('api',VisionSettings.providerId(state),false);
     key.value = '';
     requireKeyForDestination();
     dirty = false;
@@ -131,7 +132,17 @@
   navRecords.onclick = () => navigate('records');
   navApi.onclick = () => navigate('api');
   el('nav-memory').onclick=()=>navigate('memory');
+  const provider=el('api-provider');
+  provider.innerHTML=VisionSettings.providerOptions({});
+  provider.onchange=()=>{
+    dirty=true;
+    VisionSettings.setProvider('api',provider.value,true);
+    requireKeyForDestination();
+    status.textContent=provider.value==='custom'?'请填写 HTTPS 地址、协议、模型 ID 和密钥。':
+      '已预填官方接口和推荐模型。请核对地址并填写该服务的 API 密钥。';
+  };
   el('api-preset').onclick = () => {
+    VisionSettings.setProvider('api','custom',true);
     dirty = true;
     // Never carry a typed secret to a different provider.
     key.value = '';

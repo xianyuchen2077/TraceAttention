@@ -38,7 +38,7 @@ body {
   filter: drop-shadow(0 0 .55px #fff8e3);
 }
 
-#status {
+.pet-badge {
   grid-row: 1;
   display: inline-flex;
   align-self: start;
@@ -52,6 +52,8 @@ body {
   font: 650 7.33px/10px system-ui, sans-serif;
   white-space: nowrap;
 }
+#status { display: inline-flex; align-items: center; gap: 3.33px; }
+.pet-badge:has(#trail:not([hidden])) #status::before { display: none; }
 #status::before {
   content: '';
   width: 4px;
@@ -59,6 +61,17 @@ body {
   border: 1px solid currentColor;
   border-radius: 50%;
 }
+#trail {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 1px 3px;
+  border-radius: 8px;
+  background: #fffdf5;
+}
+#trail[hidden] { display: none; }
+#trail .beat { width: 5px; height: 5px; }
+#trail .beat:last-child { width: 7px; height: 7px; }
 #pet:is([data-pose="sampling"], [data-pose="waiting"], [data-pose="timed"]) { --tag: #fdf995; }
 #pet:is([data-pose="activity"], [data-pose="denied"], [data-pose="unavailable"]) { --tag: #f6ccbc; }
 #pet[data-pose="distracted"] { --tag: #ffb998; }

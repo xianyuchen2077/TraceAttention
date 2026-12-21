@@ -259,3 +259,103 @@ test('macOS undecided screen access exposes permission recovery and never captur
   assert.deepEqual(await service.analyze(),{status:'inactive'});
   assert.equal(state.requests.length+state.captures.length,0);
 });
+
+test('both protocols send ordered, bounded history only within the active step and time window',async()=>{
+  for(const protocol of ['openai','anthropic']){
+    const {state,options,make,task}=fixture();
+    let bytes='a';
+    state.sources[1].thumbnail.toJPEG=()=>Buffer.from(bytes);
+    const batches=[];
+    options.request=async ({body})=>{
+      const [text,...parts]=body.messages.at(-1).content;
+      const prompt=JSON.parse(text.text);
+      const data=parts.map(p=>Buffer.from(p.source?.data || p.image_url.url.split(',')[1],'base64').toString()).join('');
+      batches.push(data);
+      assert.deepEqual(prompt.secondsAgo,parts.length===1?undefined:parts.map((_,i)=>(parts.length-1-i)*60));
+      const content=JSON.stringify({relation:'aligned',change:'progress',novelty:'new'});
+      return {statusCode:200,data:protocol==='openai'?{choices:[{message:{content}}]}:{content:[{type:'text',text:content}]}};
+    };
+    const service=make();
+    service.configure({...config,endpoint:'https://vision.example.test',protocol});
+    service.start(task);
+    for(const letter of 'abcde'){
+      bytes=letter; state.time+=60000;
+      const out=await service.analyze();
+      assert.deepEqual(out,letter==='a'?{status:'ok',assessment:'aligned'}:{status:'ok',assessment:'aligned',scene:'progress'});
+    }
+    state.time+=90001;bytes='f';await service.analyze();
+    service.stop();service.start({...task,step:'next step'});
+    state.time+=60000;bytes='g';await service.analyze();
+    service.configure({...config,endpoint:'https://other.example.test',protocol});
+    service.start(task);
+    state.time+=60000;bytes='h';await service.analyze();
+    assert.deepEqual(batches,['a','ab','abc','abcd','bcde','f','g','h']);
+    assert.equal(service.status().frames,undefined);
+  }
+});
+
+test('a cancelled request is never reused as visual context',async()=>{
+  const {state,options,make,task}=fixture();
+  let bytes='cancelled';
+  state.sources[1].thumbnail.toJPEG=()=>Buffer.from(bytes);
+  options.request=async ({body})=>{
+    if(bytes==='cancelled')return new Promise(()=>{});
+    const parts=body.messages[0].content;
+    assert.equal(parts.length,2);
+    assert.equal(Buffer.from(parts[1].source.data,'base64').toString(),'current');
+    return {statusCode:200,data:{content:[{type:'text',text:'aligned'}]}};
+  };
+  const service=make();service.configure(config);service.start(task);
+  const request=service.analyze();
+  await new Promise(resolve=>setImmediate(resolve));service.cancelFrame();
+  assert.equal((await request).status,'panel_open');
+  bytes='current';state.time+=60000;
+  assert.equal((await service.analyze()).status,'ok');
+});
+
+test('repeated unproductive attempts require independent evidence and no new result',async()=>{
+  const classify=async(content,change='repeat',novelty='same',relation='aligned')=>{
+    const {service,state,task}=fixture();
+    service.configure(config);service.start(task);
+    state.answer=JSON.stringify({relation,change,novelty});
+    const results=[];
+    for(const letter of content){
+      state.time+=60000;
+      state.sources[1].thumbnail.toJPEG=()=>Buffer.from(letter);
+      const value=await service.analyze();
+      results.push(value.scene||value.assessment);
+    }
+    return results;
+  };
+  assert.deepEqual(await classify('ABAB'),['aligned','aligned','aligned','loop']);
+  assert.deepEqual(await classify('AAAA'),Array(4).fill('aligned'));
+  assert.deepEqual(await classify('ABAB','explore','same'),['aligned','explore','explore','explore']);
+  assert.deepEqual(await classify('ABAB','repeat','new'),Array(4).fill('aligned'));
+  assert.deepEqual(await classify('ABAB','repeat','same','off_task'),Array(4).fill('off_task'));
+  assert.deepEqual(await classify('ABAB','repeat','same','uncertain'),Array(4).fill('uncertain'));
+});
+
+test('small peripheral changes are not evidence of repeated attempts',()=>{
+  const {classify,fingerprint}=require('../backend/services/focus/api/screen-sequence.cjs');
+  const frames=[0,1,2,3].map(n=>{
+    const bitmap=Buffer.alloc(48*30*4,0);
+    bitmap.fill(255,0,n*4);
+    const grid=fingerprint({resize:()=>({toBitmap:()=>bitmap})});
+    return {grid,jpeg:Buffer.from([n]),repeat:true};
+  });
+  assert.equal(classify(frames,{relation:'aligned',change:'repeat',novelty:'same'}),'aligned');
+});
+
+test('structured output strictly excludes transcripts and untrusted fields',async()=>{
+  const {service,state,task}=fixture();
+  service.configure(config);service.start(task);
+  const valid={relation:'aligned',change:'still',novelty:'unknown'};
+  for(const extra of [{transcript:'private text'},{change:'anything'},{relation:'forged'},{novelty:'invented'}]){
+    state.time+=60000;state.answer=JSON.stringify({...valid,...extra});
+    assert.deepEqual(await service.analyze(),{status:'invalid_response'});
+  }
+  state.time+=60000;
+  state.answer='```json\n'+JSON.stringify(valid)+'\n```';
+  assert.deepEqual(await service.analyze(),{status:'ok',assessment:'aligned'});
+  assert.equal(state.requests.at(-1).body.messages[0].content.length,2);
+});

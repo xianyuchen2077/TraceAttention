@@ -212,12 +212,16 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
       assert.equal((await invoke('visionStart',task)).status,'ok');
       assert.equal(pet.sent.at(-1)[1].visionActive,true);
       assert.deepEqual(companion.sent.at(-1),pet.sent.at(-1));
+      await invoke('publishStatus',{state:'sampling',reminder:false,
+        trail:['off_task','private title','mixed','aligned','uncertain','off_task']});
+      assert.deepEqual(pet.sent.at(-1)[1].trail,['mixed','aligned','uncertain','off_task']);
       screen.emit('display-removed',{}, {id:99});
       assert.equal(activeDisplay,'12');
       if(reason==='display-removed')screen.emit(reason,{}, {id:12});
       else powerMonitor.emit(reason);
       assert.equal(activeDisplay,'');
       assert.equal(Boolean(pet.sent.at(-1)[1].visionActive),false);
+      assert.equal(pet.sent.at(-1)[1].trail,undefined);
       assert.deepEqual(companion.sent.at(-1),pet.sent.at(-1));
       assert.equal(panel.sent.at(-1)[0],'traceattention:visionStopped');
     }

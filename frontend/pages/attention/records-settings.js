@@ -122,6 +122,17 @@
 
   navRecords.onclick = () => navigate(false);
   navApi.onclick = () => navigate(true);
+  el('api-preset').onclick = () => {
+    dirty = true;
+    // Never carry a typed secret to a different provider.
+    key.value = '';
+    endpoint.value = 'https://apiclaude.cc';
+    protocol.value = 'openai';
+    model.value = 'gpt-6-luna';
+    requireKeyForDestination();
+    status.textContent = '已填入第三方服务和模型。请核对接收地址，应用配置后仍需在任务卡中同意发送画面。';
+    key.focus();
+  };
   el('api-form').oninput = event => {
     dirty = true;
     if (event.target === endpoint || event.target === protocol) key.value = '';

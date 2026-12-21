@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1252" height="1058" viewBox="0 0 1252 1058"
+     role="img" aria-labelledby="title description" lang="zh-CN">
+  <title id="title">TraceAttention 注意力检测算法框架</title>
+  <desc id="description">最近四帧截图经过本地特征提取和结合任务的多模态语义分析，汇总为时序状态。状态变化形成注意力轨迹。个性化提醒结合连续判断和用户过去的确认记录，桌宠收到的反馈可用于以后的提醒。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="16" markerHeight="16" refX="8" refY="8"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M2 2 8 8 2 14" fill="none" stroke="#a1a1a1" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="1252" height="1058" fill="#191a1b"/>
+
+  <g fill="none" stroke="#a1a1a1" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)">
+    <!-- 截图窗口与任务上下文 -->
+    <path d="M266 136 V192"/>
+    <path d="M215 307 V363"/>
+    <path d="M317 307 V330 Q317 341 328 341 H546 Q557 341 557 352 V363"/>
+    <path d="M675 307 V363"/>
+    <!-- 两路证据汇合 -->
+    <path d="M215 478 V501 Q215 512 226 512 H516 Q527 512 527 523 V534"/>
+    <path d="M616 478 V534"/>
+    <path d="M572 649 V705"/>
+    <!-- 轨迹与提醒 -->
+    <path d="M527 820 V910"/>
+    <path d="M616 820 V877 Q616 888 627 888 H881 Q892 888 892 899 V910"/>
+    <!-- 个性化提醒、反馈与历史 -->
+    <path d="M965 922 V865 Q965 854 954 854 H855 Q844 854 844 843 V523
+             Q844 512 855 512 H938 Q949 512 949 501 V490"/>
+    <path d="M1037 478 V534"/>
+    <path d="M1037 649 V705"/>
+    <path d="M1037 820 V910"/>
+  </g>
+
+  <g fill="#0e293e" stroke="#2b3c4c" stroke-width="2">
+    <rect x="133" y="34" width="266" height="102" rx="27"/>
+    <rect x="113" y="205" width="306" height="102" rx="27"/>
+    <rect x="506" y="205" width="338" height="102" rx="27"/>
+    <rect x="58" y="376" width="314" height="102" rx="27"/>
+    <rect x="440" y="376" width="352" height="102" rx="27"/>
+    <rect x="439" y="547" width="266" height="102" rx="27"/>
+    <rect x="439" y="718" width="266" height="102" rx="27"/>
+    <rect x="370" y="922" width="314" height="102" rx="27"/>
+    <rect x="820" y="922" width="290" height="102" rx="27"/>
+    <rect x="860" y="376" width="266" height="102" rx="27"/>
+    <rect x="928" y="547" width="218" height="102" rx="27"/>
+    <rect x="880" y="718" width="314" height="102" rx="27"/>
+  </g>
+
+  <g fill="#80c8ff" text-anchor="middle" font-size="24" font-weight="600"
+     font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">
+    <text x="266" y="94">连续屏幕截图</text>
+    <text x="266" y="265">最近4帧滑动窗口</text>
+    <text x="675" y="265">任务目标与当前步骤</text>
+    <text x="215" y="436">本地图像特征提取</text>
+    <text x="616" y="436">多模态 GPT 语义分析</text>
+    <text x="572" y="607">时序状态分类</text>
+    <text x="572" y="778">状态变化检测</text>
+    <text x="527" y="982">注意力轨迹可视化</text>
+    <text x="965" y="982">个性化提醒决策</text>
+    <text x="993" y="436">桌宠柔性提醒</text>
+    <text x="1037" y="607">用户反馈</text>
+    <text x="1037" y="778">历史用户确认数据</text>
+  </g>
+</svg>

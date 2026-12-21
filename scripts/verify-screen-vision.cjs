@@ -19,7 +19,7 @@ if (!process.versions.electron) {
       if (child.error) throw child.error;
       if (child.status !== 0) throw Error('Vision smoke failed during '+phase);
     }
-    console.log('Screen vision verified: synthetic two-window image, two assessments, one answered reminder, clean relaunch.');
+    console.log('Screen vision verified: exploration, off-task and repeated attempts across two separate tasks, opt-in feedback, clean relaunch.');
   } finally {fs.rmSync(profile,{force:true,recursive:true,maxRetries:10,retryDelay:200});}
 } else {
   const electron = require('electron');
@@ -31,11 +31,11 @@ if (!process.versions.electron) {
     do {if(await probe())return;await pause(40);} while(Date.now()<deadline);
     throw Error(message);
   }
-  function syntheticDesktop(){
+  function syntheticDesktop(version){
     // Two colored title bars, two editor canvases, and synthetic lines. No display pixels.
     const width=320,height=180,bitmap=Buffer.alloc(width*height*4);
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      const left=x<160, local=x%160, title=y<20, line=y%15<3 && local>8 && local<120;
+      const left=x<160, local=x%160, title=y<20, line=y%15<3 && local>8 && local<60+version*20;
       const rgb=title?(left?[65,88,137]:[63,112,78]):line?[90,92,99]:left?[232,238,250]:[237,247,231];
       bitmap.set([rgb[2],rgb[1],rgb[0],255],(y*width+x)*4);
     }
@@ -54,21 +54,27 @@ if (!process.versions.electron) {
         sample() { throw Error('Unexpected local activity sample'); }
       },
       makeVision(_electron,production){
-        const image=syntheticDesktop();
+        const images=[0,1,2,3,0,3,0,3].map(syntheticDesktop);
         const service=createScreenVision({
           desktopCapturer:{async getSources(options){
             assert.deepEqual(options.types,['screen']);reads++;
-            return [{display_id:String(production.getDisplay().id),thumbnail:image}];
+            return [{display_id:String(production.getDisplay().id),thumbnail:images[reads-1]}];
           }},
           systemPreferences:{getMediaAccessStatus:()=> 'granted'}
         },{...production,now:()=>hostNow,request:async payload=>{
           assert.equal(payload.endpoint,'https://vision.example.test/v1/chat/completions');
           assert.equal(payload.headers.Authorization,'Bearer smoke-only-secret');
-          const [text,frame]=payload.body.messages[1].content;
+          const [text,...frames]=payload.body.messages[1].content;
           assert(JSON.parse(text.text).step);
-          assert.equal(frame.image_url.url,'data:image/jpeg;base64,'+image.toJPEG(70).toString('base64'));
+          const offset = requests < 4 ? 0 : 4;
+          assert.equal(frames.length,requests-offset+1);
+          frames.forEach((frame,i)=>assert.equal(frame.image_url.url,'data:image/jpeg;base64,'+images[offset+i].toJPEG(70).toString('base64')));
           requests++;
-          return {statusCode:200,data:{choices:[{message:{content:'off_task'}}]}};
+          const relation = [3,4].includes(requests)?'off_task':'aligned';
+          const change = ({2:'explore',6:'progress',8:'repeat'})[requests] || 'unknown';
+          const novelty = change==='repeat'?'same':change==='unknown'?'unknown':'new';
+          const content=JSON.stringify({relation,change,novelty});
+          return {statusCode:200,data:{choices:[{message:{content}}]}};
         }});
         return {...service,analyze(){rendererAttempts++;return service.analyze();}};
       }
@@ -77,6 +83,13 @@ if (!process.versions.electron) {
     const panel=getWindow('/attention/index.html'),pet=getWindow('/attention-pet/pet.html');
     assert(panel && pet);
     const js=code=>panel.webContents.executeJavaScript(code);
+    const preview = async (win,name) => {
+      if (!process.env.TRACEATTENTION_PREVIEW_RHYTHM) return;
+      await pause(200);
+      const directory = path.join(root,'.cache');
+      fs.mkdirSync(directory,{recursive:true});
+      fs.writeFileSync(path.join(directory,name+'-rhythm.png'),(await win.capturePage()).toPNG());
+    };
     const action=name=>js('document.querySelector('+JSON.stringify('[data-action="'+name+'"]')+').click()');
     const cat=()=>pet.webContents.executeJavaScript('document.getElementById("pet").click()');
     const badge=()=>pet.webContents.executeJavaScript('document.getElementById("status").textContent');
@@ -126,6 +139,11 @@ if (!process.versions.electron) {
       assert.equal(await recordsJs("document.getElementById('api-"+field+"').value"),'');
     await recordsJs(`(()=>{
       const form=document.getElementById('api-form');
+      document.getElementById('api-key').value='a-different-provider';
+      document.getElementById('api-preset').click();
+      if (document.getElementById('api-key').value || document.getElementById('api-model').value!=='gpt-6-luna' ||
+          !document.getElementById('api-destination').textContent.includes('https://apiclaude.cc/v1/chat/completions'))
+        throw Error('Preset did not reset credentials and preview destination');
       for(const [name,value] of Object.entries({endpoint:'https://vision.example.test',model:'mock-model',protocol:'openai',key:'smoke-only-secret'})){
         const input=document.getElementById('api-'+name);
         input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -177,10 +195,35 @@ if (!process.versions.electron) {
     await tick(59999);assert.equal(rendererAttempts,1);
     assert.equal((await js('window.traceattention.visionAnalyze()')).status,'throttled');
     assert.equal(reads,1);assert.equal(requests,1);
-    await tick(1);await until(async()=>await badge()==='视觉待核对','Second synthetic verdict did not raise visual reminder');
-    assert.equal(requests,2);assert.equal(reads,2);
+    const trail=()=>pet.webContents.executeJavaScript("Array.from(document.querySelectorAll('#trail .beat'),n=>n.dataset.scene).join(',')");
+    await until(async()=>await trail()==='aligned','Missing initial rhythm node');
+    await tick(1);
+    await until(async()=>await trail()==='aligned,explore','Missing change to exploration');
+    await tick(60000);
+    await until(async()=>await trail()==='aligned,explore,off_task','Missing change to off_task');
+    assert.equal(await badge(),'屏幕分析中');
+    await tick(60000);
+    await until(async()=>await badge()==='视觉待核对','Two off-task verdicts did not raise visual reminder');
+    assert.equal(await trail(),'aligned,explore,off_task');
+    assert.equal(requests,4);assert.equal(reads,4);
+    assert(!(await js('JSON.stringify(localStorage)')).includes('off_task'));
+    await preview(pet,'pet');
     await cat();await until(()=>js("!!document.querySelector('[data-action=continuing]')"),'Visual reminder did not open');
-    await action('continuing');await action('vision-open');
+    await preview(panel,'check');
+    await action('continuing');
+    assert(await js("document.querySelector('[data-action=work-rhythm]').getBoundingClientRect().bottom<=innerHeight"));
+    await preview(panel,'step');
+    await action('work-rhythm');
+    assert.equal(await js("document.querySelectorAll('.rhythm-chart li').length"),3);
+    assert.equal(await js("document.querySelector('[data-rhythm-index]').value"),'');
+    await js(`(()=>{
+      const select=document.querySelector('[data-rhythm-index]');
+      select.value='exploring';
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    assert(await js("document.querySelector('#view').scrollWidth<=document.querySelector('#view').clientWidth"));
+    await preview(panel,'card');
+    await action('work-current');await action('vision-open');
     await until(()=>js("!!document.querySelector('[data-action=vision-clear]:not(:disabled)')"),'Clear not available');
     await action('vision-clear');await until(async()=>!(await status()).configured,'Clear did not clear runtime credentials');
     await blank();
@@ -196,12 +239,37 @@ if (!process.versions.electron) {
         if(!row.open)row.querySelector('summary').click();
         return row.innerText;
       })()`);
-      return /可能偏离 2 次/.test(text) && /视觉核对 1 次/.test(text) && /已回应 1 次/.test(text);
-    },'Saved records did not show two synthetic assessments and one answered reminder');
+      return /可能偏离 2 次/.test(text) && /视觉核对 1 次/.test(text) && /已回应 1 次/.test(text) && /查资料/.test(text);
+    },'Saved records did not show synthetic assessments, personal label and one answered reminder');
+    const review = getWindow('/attention/records.html');
+    assert.equal(await review.webContents.executeJavaScript("document.querySelectorAll('.rhythm-chart li').length"),3);
+    await preview(review,'records');
     assert.equal((await status()).configured,true);
     assert(!(await js('JSON.stringify(localStorage)')).includes('smoke-only-secret'));
     assert(!Object.hasOwn(await status(),'key'));
-    assert.equal(reads,2);assert.equal(requests,2);
+    assert.equal(reads,4);assert.equal(requests,4);
+    review.close();
+    await until(()=>review.isDestroyed(),'Records window stayed open');
+    await js("(()=>{const s=document.getElementById('quick-task');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await action('start');await action('vision-open');
+    await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Second task did not request fresh consent');
+    assert.equal(await js("document.getElementById('vision-consent').checked"),false);
+    await js("document.getElementById('vision-consent').click()");
+    await action('vision-start');
+    await until(()=>!panel.isVisible(),'Second task card did not collapse');
+    await pause(850);
+    for (const expected of ['aligned','aligned,progress','aligned,progress,aligned','aligned,progress,aligned,loop']) {
+      await tick(60000);
+      await until(async()=>await trail()===expected,'Missing sequence '+expected);
+    }
+    assert.equal(await badge(),'视觉待核对');
+    await cat();
+    await until(()=>js("document.body.innerText.includes('换个思路')"),'Missing loop check');
+    await js("document.getElementById('keep-check').click()");
+    await action('thinking');await action('work-rhythm');
+    assert.equal(await js("document.querySelector('[data-rhythm-index]').value"),'thinking');
+    assert.equal(await js("document.querySelectorAll('.rhythm-chart li').length"),4);
+    assert.equal(reads,8);assert.equal(requests,8);
   }
   verify().then(()=>app.exit(0),error=>{console.error(error);app.exit(1);});
 }

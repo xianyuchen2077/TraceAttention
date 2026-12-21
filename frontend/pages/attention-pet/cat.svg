@@ -10,12 +10,12 @@
     .foot { animation: tap 1.45s ease-in-out infinite; }
     .right-foot { animation-delay: -.725s; }
 
-    :is(#off, #paused):target ~ .cat .round-eyes { display: none; }
+    :is(#off, #paused, #distracted):target ~ .cat .round-eyes { display: none; }
     :is(#off, #paused):target ~ .cat .closed,
     #waiting:target ~ .cat .lower-lids,
     :is(#timed, #activity, #denied, #unavailable):target ~ .cat .upper-lids,
     :is(#denied, #unavailable):target ~ .cat .question,
-    #distracted:target ~ .cat .angry-lids { display: inline; }
+    #distracted:target ~ .cat .smile { display: inline; }
 
     :is(#off, #paused):target ~ .cat .tail { animation-duration: 7s; }
     :is(#off, #paused):target ~ .cat .foot { animation-duration: 3.2s; }
@@ -35,9 +35,7 @@
     #distracted:target ~ .cat .right-ear { transform: rotate(5deg); }
     #timed:target ~ .cat .right-foot { transform: translateY(-14px); animation: raise 2.8s ease-in-out infinite; }
     #activity:target ~ .cat .right-foot { transform: translateY(-18px); animation: wave 1.4s ease-in-out infinite; }
-    #distracted:target ~ .cat .tail { animation-duration: .95s; }
-    #distracted:target ~ .cat .foot { animation-duration: .9s; }
-    #distracted:target ~ .cat .right-foot { animation-delay: -.45s; }
+    #distracted:target ~ .cat .tail { animation-duration: 4s; }
 
     @keyframes breathe { 50% { transform: translateY(1.4px); } }
     @keyframes swish { 50% { transform: rotate(6deg); } }
@@ -99,11 +97,8 @@
             <path class="left-lid" d="M98 78h75v35q-36-1-75 0Z"/>
             <path class="right-lid" d="M174 84h74v31q-37-1-74 0Z"/>
           </g>
-          <g class="angry-lids" display="none">
-            <path d="M98 84h76v46l-76-37Zm77 0h73v8l-73 39Z"/>
-            <path d="m98 93 76 37m1 1 73-39" fill="none" stroke="#fdf995" stroke-width="3.5" clip-path="url(#eye-mask)"/>
-          </g>
         </g>
+        <path class="smile" display="none" d="M113 126q20-28 43-2m33 2q20-28 43 0" fill="none" stroke="#fdf995" stroke-width="6" stroke-linecap="round"/>
         <g class="closed" display="none" fill="none" stroke="#fdf995" stroke-width="5" stroke-linecap="round">
           <path d="M112 116q18 20 43 3m31 0q19 19 43 0"/>
         </g>

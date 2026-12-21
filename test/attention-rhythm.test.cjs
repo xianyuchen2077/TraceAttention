@@ -12,7 +12,7 @@ test('只记录首次画面和判断变化，重复、异常、窗口、提醒�
   }
   model.recordReminder(task,'visual');
   model.answerReminder(task,'跳过',false);
-  const next = model.completeStep(task,'第二步');
+  const next = model.completeStep(task,'第二步',0,'replace');
   assert.deepEqual(next.rhythm.map(r=>[r.at,r.scene]),[
     [61000,'aligned'],[361000,'mixed'],[421000,'uncertain'],[541000,'aligned']
   ]);

@@ -137,7 +137,7 @@ test('宿主时钟和页面时钟同时触发只提醒一次，打开并回应�
 
 test('拆解任务支持修改、跳过和提前结束，续接兼容旧锚点',()=>{
   const base=model.start({mode:'deliver',goal:'交稿',step:'列纲',success:'',items:[],queue:['找图','写一段','校对']});
-  const next=model.completeStep(base,'写引言',1);
+  const next=model.completeStep(base,'写引言',1,'replace');
   assert.deepEqual(next.completed,['列纲']);assert.deepEqual(next.skipped,['找图']);
   assert.equal(next.step,'写引言');assert.deepEqual(next.queue,['校对']);
   const resumed=model.restore(model.anchor(next,'整理大纲','写引言'));

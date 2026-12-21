@@ -82,3 +82,14 @@ test('status changes without a pose change update both cats and the accessible b
     }
   }
 });
+
+test('新复盘显示完成、跳过、待做和变更，旧报告保留原字段，用户输入安全显示',()=>{
+  const task=model.completeStep(start(),'<补充>',0,'replace');
+  const row=model.report(task,'笔记',1234,'读第64页');
+  const html=recordPage(row);
+  assert.match(html,/已完成 1.*跳过 0.*待做 2/);
+  assert.match(html,/下次从这里继续.*读第64页/);
+  assert.match(html,/计划变更.*写出第一段.*&lt;补充&gt;/);
+  assert.doesNotMatch(html,/<补充>|结束时的步骤/);
+  assert.match(recordPage({goal:'旧报告',step:'旧步骤'}),/结束时的步骤.*旧步骤/);
+});

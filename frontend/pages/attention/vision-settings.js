@@ -35,6 +35,18 @@ const VisionSettings = (() => {
     return {input:{endpoint:result.endpoint, protocol, model, ...(key ? {key} : {})}};
   }
 
-  return {addressHint, needsKey, validate, fieldError};
+  function verificationText(code) {
+    if(!code)return '待验证 · 首次屏幕分析时将验证服务响应。应用配置不会发送截图。';
+    if(code==='ok')return '验证通过 · 最近一次分析收到了有效分类。';
+    const hints={
+      auth_error:'请核对密钥和模型权限',model_not_found:'请核对视觉模型 ID',
+      endpoint_not_found:'请核对请求路径和协议',request_rejected:'请检查模型是否支持图片',
+      invalid_response:'服务返回的分类无法识别',rate_limited:'请检查额度或稍后重试',
+      service_error:'服务返回错误，请稍后重试',denied:'请检查录屏权限'
+    };
+    return '最近分析失败 · '+(hints[code] || '请检查截图权限、显示器和网络')+'。可继续手动检查。';
+  }
+
+  return {verificationText, addressHint, needsKey, validate, fieldError};
 })();
 if (typeof module === 'object') module.exports = VisionSettings;

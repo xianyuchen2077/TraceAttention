@@ -11,7 +11,7 @@ if (!process.versions.electron) {
   try {
     const env = {...process.env, TRACEATTENTION_VERIFY_PROFILE: profile};
     delete env.ELECTRON_RUN_AS_NODE;
-    const child = spawnSync(require('electron'), ['--user-data-dir=' + profile, __filename], {
+    const child = spawnSync(require('electron'), ['--user-data-dir=' + profile, ...(process.argv.includes('--scale-1')?['--force-device-scale-factor=1']:[]), __filename], {
       cwd: root, stdio: 'inherit', timeout: 260000, env
     });
     if (child.error) throw child.error;
@@ -59,6 +59,8 @@ if (!process.versions.electron) {
       assert.equal(app.dock.isVisible(), true, 'The running app must appear in the Dock');
       assert(pet.isVisibleOnAllWorkspaces() && companion.isVisibleOnAllWorkspaces(), 'Both cats should follow Spaces');
     }
+    console.log('Window metrics', {scale:screen.getDisplayMatching(pet.getBounds()).scaleFactor,
+      pet:pet.getContentSize(), companion:companion.getContentSize(), panel:panel.getContentSize()});
     assert.deepEqual(pet.getContentSize(), [108,112], 'Main cat logical size changed');
     assert.deepEqual(companion.getContentSize(), [39,37], 'Cursor companion logical size changed');
     assert.equal(companion.isFocusable(), false, 'Cursor companion must not accept focus');
@@ -217,7 +219,7 @@ if (!process.versions.electron) {
     records.hide();
     await panelJS(`(() => {
       const select = document.getElementById('quick-task');
-      const recent = Array.from(select.options).find(item => item.textContent === '合成活动验收');
+      const recent = Array.from(select.options).find(item => item.dataset.goal === '合成活动验收');
       if (!recent) throw Error('Finished task was not available for reuse');
       select.value=recent.value; select.dispatchEvent(new Event('change', {bubbles:true}));
       if (document.getElementById('enable-sampling').checked) throw Error('Reuse inherited screen consent');

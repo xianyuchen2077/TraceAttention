@@ -2,6 +2,11 @@
 body { margin: 0; }
 .workspace { display: flex; min-height: 100vh; }
 nav {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  overflow: auto;
   flex: 0 0 clamp(122px, 21vw, 184px);
   padding: 24px 10px;
   background: var(--ink);
@@ -92,7 +97,39 @@ section > strong { font-size: 19px; line-height: 1.4; }
 @media (max-width: 580px) {
   .model-row { grid-template-columns: 1fr; }
   .workspace { flex-direction: column; }
-  nav { display: flex; flex: 0 0 auto; gap: 4px; padding: 8px 12px; }
+  nav { position: static; width: 100%; height: auto; display: flex; flex: 0 0 auto; gap: 4px; padding: 8px 12px; }
   nav button { width: auto; margin: 0; }
   main { width: 100%; padding-top: 16px; }
 }
+
+.progress { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; font-size: 12px; }
+.progress b { padding: 3px 9px; border-radius: 6px; background: var(--paper); }
+.progress b:first-child { background: var(--lemon); }
+.progress b:last-child { background: var(--ink); color: var(--paper); }
+#api-status:not(:empty) { padding: 8px 12px; border-left: 3px solid var(--ink); background: var(--surface); color: var(--ink); }
+.memory-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.memory-actions select, .memory-actions button { background: var(--surface); border: 1px solid var(--control-line); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.memory-actions select { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.memory-actions button:hover { border-color: var(--ink); background: var(--lemon); }
+#memory-folder { color: var(--surface); background: var(--ink); }
+#memory-status, #memory-content small { color: var(--muted); font-size: 13px; }
+#memory-content ol { padding: 0; list-style: none; }
+#memory-content li { padding: 12px 0; border-top: 1px solid var(--line); }
+#memory-content li h2 { font-size: 15px; margin: 3px 0; }
+#memory-content p { margin: 4px 0; }
+#review { overflow-wrap: anywhere; }
+#review small, #review-scope { color: var(--muted); font-size: 13px; }
+#review-repeats { font-size: 14px; }
+.review-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.review-heading h2 { font-size: 18px; margin: 0; }
+#review label { display: block; margin: 12px 0; font-size: 14px; font-weight: 600; }
+#review input, #review textarea, #review button {
+  background: var(--surface); border: 1px solid var(--control-line); border-radius: 8px;
+  padding: 7px 10px; font: inherit; color: var(--ink); font-size: 14px; font-weight: 400;
+}
+#review input, #review textarea { width: 100%; resize: vertical; margin-top: 4px; display: block; }
+#review button:enabled:hover { background: var(--lemon); border-color: var(--ink); }
+#review #review-plan, #review #review-send { background: var(--ink); color: var(--surface); }
+#review-consent, #review-suggestion { padding: 12px; margin: 10px 0; font-size: 14px; background: var(--surface); border: 1px solid var(--ink); border-radius: 12px; }
+#review-samples { max-height: 13em; overflow: auto; padding: 8px; background: var(--paper); }
+#review-message:not(:empty), #review-save-status:not(:empty) { margin: 9px 0; padding: 6px 10px; font-size: 14px; background: var(--lemon); border-radius: 7px; }

@@ -56,7 +56,7 @@
     }
   }
 
-  function navigate(tab) {
+  function navigate(tab,started=0) {
     const api=tab==='api';
     if(!el(tab+'-page').hidden)return;
     visit++;
@@ -71,7 +71,7 @@
       if(tab===name)el('nav-'+name).setAttribute('aria-current','page');
       else el('nav-'+name).removeAttribute('aria-current');
     }
-    if(tab==='memory')void StudyMemoryReader.refresh();
+    if(tab==='memory')void StudyMemoryReader.refresh(false,started);
     window.scrollTo(0,0);
     if (api) {
       fields.disabled = true;
@@ -124,6 +124,10 @@
     else void read(false);
   }
 
+  el('records').addEventListener('click',event=>{
+    const button=event.target.closest('[data-study-id]');
+    if(button && !button.hidden)navigate('memory',Number(button.dataset.studyId));
+  });
   navRecords.onclick = () => navigate('records');
   navApi.onclick = () => navigate('api');
   el('nav-memory').onclick=()=>navigate('memory');

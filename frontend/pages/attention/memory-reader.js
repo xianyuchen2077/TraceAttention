@@ -12,6 +12,32 @@ const StudyMemoryReader=(()=>{
     result.textContent=text;
     return result;
   }
+  function workspace(){
+    try{return AttentionSession.read(localStorage);}catch{return {};}
+  }
+  function roundContext(id){
+    const {reports=[],anchor,backup,active}=workspace();
+    const row=reports.find(item=>item?.started===id) ||
+      [anchor,backup].find(item=>item?.started===id && item.started!==active?.started);
+    if(!row)return;
+    const round=el('round'),plan=node('details','');
+    const remaining=row.remaining || [row.step,...(row.queue || [])].filter(Boolean);
+    const groups=[['已完成',row.completed],['跳过',row.skipped],['待做',remaining]];
+    plan.append(node('summary',groups.map(([title,list])=>title+' '+(list?.length || 0)).join('  ·  ')));
+    for(const [title,items] of groups){
+      if(Array.isArray(items) && items.length)plan.append(node('h2',title),node('p',items.join(' → ')));
+    }
+    if(row.notes)plan.append(node('h2','我的回顾'),node('p',row.notes));
+    if(row.followup)plan.append(node('h2','下次行动'),node('p',row.followup));
+    round.append(plan);
+    const chart=RhythmChart.chart(row.rhythm);
+    if(chart){
+      const strip=node('div','');
+      strip.className='round-chart';
+      strip.innerHTML=chart; // RhythmChart only renders sanitized scene, time and label values.
+      round.append(node('h2','我的节奏'),strip);
+    }
+  }
   function display(doc){
     body.replaceChildren();
     if(doc.status==='empty'){
@@ -20,6 +46,7 @@ const StudyMemoryReader=(()=>{
     if(doc.status!=='ok')throw Error('Read failed');
     const {entries,goal,started}=doc;
     displayed=String(started);
+    roundContext(started);
     StudyReview.show(doc);
     status.textContent='study-'+started+'.md · '+(doc.truncated?'最近 ':'共 ')+entries.length+' 条'+
       (doc.truncated?'，完整内容请打开文件夹查看。':'');
@@ -39,7 +66,7 @@ const StudyMemoryReader=(()=>{
   }
   async function read(){
     const ticket=++generation;
-    body.replaceChildren();
+    body.replaceChildren();el('round').replaceChildren();
     StudyReview.hide();
     status.textContent='正在读取本地文件…';
     try{
@@ -47,8 +74,12 @@ const StudyMemoryReader=(()=>{
       if(ticket===generation)display(doc);
     }catch{if(ticket===generation)status.textContent='无法读取学习记忆，请检查文件和目录权限。';}
   }
-  async function refresh(force=false){
-    if(StudyReview.dirty() && (!force || !discard()))return;
+  async function refresh(force=false,requested=0){
+    if(StudyReview.dirty()){
+      if(!force && (!requested || String(requested)===displayed))return;
+      if(!discard())return;
+    }
+    el('round').replaceChildren();
     StudyReview.hide();
     const ticket=++generation;
     const selected=Number(select.value);
@@ -63,17 +94,21 @@ const StudyMemoryReader=(()=>{
         status.textContent='尚无学习记忆。在任务卡开启 AI 屏幕分析并勾选「本轮持续记录学习记忆」，首次分析成功后会自动存档。';
         return;
       }
-      let workspace={};
-      try{workspace=AttentionSession.read(localStorage);}catch{}
-      const tasks=[workspace.active,workspace.anchor,workspace.backup,...(workspace.reports || [])].filter(Boolean);
+      const {active,anchor,backup,reports=[]}=workspace();
+      const tasks=[active,anchor,backup,...reports].filter(Boolean);
       const goals=new Map(tasks.map(t=>[t.started,t.goal]));
       for(const id of sessions){
         const label=new Date(id).toLocaleString('zh-CN',{hour12:false})+(goals.has(id)?' · '+goals.get(id):'');
         const option=node('option',label);
         option.value=String(id);select.append(option);
       }
-      select.value=String([selected,workspace.active?.started].find(id=>sessions.includes(id)) || sessions[0]);
       select.disabled=false;
+      if(requested && !sessions.includes(requested)){
+        select.value='';
+        status.textContent='这轮学习记忆已移走或删除，请另选一轮。';
+        return;
+      }
+      select.value=String(requested || [selected,active?.started].find(id=>sessions.includes(id)) || sessions[0]);
       await read();
     }catch{if(ticket===generation)status.textContent='无法读取本地目录，请检查访问权限。';}
   }

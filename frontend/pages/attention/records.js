@@ -8,6 +8,18 @@
   const list = (label,items) => Array.isArray(items) && items.length ?
     '<h2>'+label+'</h2><ul>'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>' : '';
   const rhythm = row => row.rhythm?.length ? '<h2>我的节奏</h2>'+RhythmChart.chart(row.rhythm) : '';
+  const reviewLink=row=>Number.isSafeInteger(row.started) && row.started>0?
+    '<button hidden class="round-review" type="button" data-study-id="'+row.started+'">查看本轮学习复盘 ›</button>':'';
+  // Check IDs only. A saved task may have no journal, or its file may have been removed.
+  async function showAvailableLinks(){
+    const links=area.querySelectorAll('[data-study-id]');
+    if(!links.length || !window.traceattentionSettings?.memoryList)return;
+    try{
+      const {sessions}=await window.traceattentionSettings.memoryList();
+      const available=new Set(sessions);
+      for(const link of links)link.hidden=!available.has(Number(link.dataset.studyId));
+    }catch{ /* Task reports are still available independently. */ }
+  }
   function report(row,index) {
     const reminders=row.reminders, activity=row.activity;
     const events=Array.isArray(row.reminderLog) ? row.reminderLog.map(item=>{
@@ -30,7 +42,7 @@
     const observations=totals.length ? totals.join(' · ') : '本轮没有采样和提醒统计';
     return '<details data-record="'+esc(row.saved ?? index)+'"><summary>'+esc(row.goal || '未命名任务')+
       '<small>'+esc([date(row.saved),row.mode].filter(Boolean).join(' · '))+'</small>'+progress+'<span class="observations">'+esc(observations)+'</span></summary>'+
-      text('下次从这里继续',row.followup)+text('回顾',row.notes)+text('上次离开前',row.pauseNote)+
+      reviewLink(row)+text('下次从这里继续',row.followup)+text('回顾',row.notes)+text('上次离开前',row.pauseNote)+
       list('已完成的步骤',row.completed)+(hasPlan?list('待做步骤',row.remaining):text('结束时的步骤',row.step)+list('剩余步骤',row.queue))+
       list('已跳过',row.skipped)+list('计划变更',row.changes)+
       rhythm(row)+text('提醒',events.length>0 && reminders && '定时 '+count(reminders.timed)+' 次，持续活动 '+count(reminders.activity)+' 次'+(visualReminders?'，视觉核对 '+visualReminders+' 次':'')+'，已回应 '+count(reminders.answered)+' 次')+
@@ -47,9 +59,10 @@
         text('当前步骤',active.step)+list('已跳过',active.skipped)+list('后续步骤',active.queue)+list('已完成',active.completed)+'</section>' : '';
       const paused=anchor && (!active || active.started!==anchor.started) ?
         '<section id="paused-task"><h2>已暂存的任务</h2><strong>'+esc(anchor.goal)+'</strong>'+
-        text('离开前的进展',anchor.previous)+text('回来后的第一步',anchor.step)+list('已完成',anchor.completed)+list('已跳过',anchor.skipped)+list('后续步骤',anchor.queue)+rhythm(anchor)+'</section>' : '';
+        text('离开前的进展',anchor.previous)+text('回来后的第一步',anchor.step)+list('已完成',anchor.completed)+list('已跳过',anchor.skipped)+list('后续步骤',anchor.queue)+rhythm(anchor)+reviewLink(anchor)+'</section>' : '';
       area.innerHTML=live+paused+'<h2>已保存的回顾</h2>'+(rows.length ? rows.map(report).join('') :
         '<div class="empty"><strong>还没有已保存的回顾</strong><p>结束一轮任务时，选择「保存到本机」即可在这里查看回顾。</p></div>');
+      void showAvailableLinks();
       area.querySelectorAll('details').forEach(el=>{el.open=open.has(el.dataset.record);});
     } catch {area.textContent='无法读取本机记录。';}
   }

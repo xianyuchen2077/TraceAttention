@@ -69,9 +69,9 @@ function classify(frames, verdict) {
 
 // Consecutive successful observations only. Drop context across long gaps,
 // clock resets or interruptions, even if the user keeps the same task open.
-function sequence(previous, current) {
+function sequence(previous, current, intervalMs=60000) {
   const gap = current.at - previous.at(-1)?.at;
-  if (!(gap > 0 && gap <= 90000)) return [current];
+  if (!(gap > 0 && gap <= intervalMs + 30000)) return [current];
   return [...previous.slice(-3),current];
 }
 

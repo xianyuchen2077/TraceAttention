@@ -22,8 +22,8 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
   const position=task=>(task.completed?.length || 0)+(task.skipped?.length || 0);
   let active=false, busy=false, generation=0, flight=null, next=0, streak=0, model='', endpoint='', protocol='', configured=false, display='', displayId='', denied=false, message='';
   let verification, revision=0, refreshQueued=false, connectionProblem=false, permissionRequest=null;
-  let memoryId=null, minutes=1, step='', memoryError=false;
-  const state=()=>({multiFrame,memoryId,minutes,memoryError,verification,revision,active,busy,model,endpoint,protocol,configured,display,displayId,denied,message,connectionProblem});
+  let memoryId=null, intervalSeconds=form.intervals[0], step='', memoryError=false;
+  const state=()=>({multiFrame,memoryId,intervalSeconds,periodLabel:form.periodLabel(intervalSeconds),memoryError,verification,revision,active,busy,model,endpoint,protocol,configured,display,displayId,denied,message,connectionProblem});
   async function perform(action) {
     if (busy) return;
     const ticket=generation;
@@ -34,7 +34,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
   }
   function reset() {
     multiFrame=false;stepIndex=0;lastScene='';lastObservation=0;
-    memoryId=null;minutes=1;step='';memoryError=false;
+    memoryId=null;intervalSeconds=form.intervals[0];step='';memoryError=false;
     generation++; active=false;busy=false;flight=null;next=0;streak=0;connectionProblem=false;message='';
   }
   function stop() {
@@ -112,8 +112,8 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
     await perform(async current=>{
       const approved={goal:task.goal,step:task.step,displayId,expectedRevision:revision};
       if(options.memory && Number.isSafeInteger(task.started))Object.assign(approved,{memory:true,started:task.started});
-      const period=[1,3,5,10].includes(options.minutes)?options.minutes:1;
-      if(options.multiFrame===true && period===1)approved.multiFrame=true;
+      approved.intervalSeconds=form.intervalSeconds(options);
+      if(options.multiFrame===true && form.supportsSequence(approved.intervalSeconds))approved.multiFrame=true;
       let value=await bridge.visionStart(approved);
       if(!current())return;
       if(value.status==='denied' && bridge.permissionStatus && bridge.requestPermission){
@@ -128,12 +128,12 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
       if(!current())return;
       if(value.status==='ok'){
         memoryId=approved.started || null;
-        minutes=period;multiFrame=approved.multiFrame===true;
+        intervalSeconds=approved.intervalSeconds;multiFrame=approved.multiFrame===true;
         lastScene='';lastObservation=0;stepIndex=position(task);
         step=task.step;memoryError=false;
         denied=false;connectionProblem=false;active=true;display=value.display || display;
-        next=clock()+minutes*60000;streak=0;
-        message=(memoryId?'学习记忆已开启':'单步分析已开启')+' · 收起约 '+minutes+' 分钟后首次分析';
+        next=clock()+intervalSeconds*1000;streak=0;
+        message=(memoryId?'学习记忆已开启':'单步分析已开启')+' · 收起约 '+form.periodLabel(intervalSeconds)+'后首次分析';
       }else if(value.status==='config_changed')await conflict(current);
       else if(value.status==='display_changed'){
         display=value.display;displayId=value.displayId;message='主猫所在的显示器已更改，请重新确认截图范围。';
@@ -148,7 +148,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
     if(active && memoryId && task?.started!==memoryId){stop();changed();return;}
     if(!active || blocked || flight || clock()<next)return;
     const ticket=generation;
-    const observedAt=clock(),period=minutes*60000;
+    const observedAt=clock(),period=intervalSeconds*1000;
     flight={};next=observedAt+period;
     if(memoryId && (task.step!==step || position(task)!==stepIndex)){
       streak=0;lastScene='';step=task.step;stepIndex=position(task);
@@ -176,10 +176,13 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
           memoryError=value.memory!=='saved';
           message+=memoryError?' · 本次未能写入，请检查磁盘和目录权限。':' · 已记入学习记忆'+(value.summary?' · '+value.summary:'（仅分类）');
         }
+      }else if(value.status==='throttled'){
+        // IPC jitter can put the host a few milliseconds behind the renderer.
+        next=clock()+1000;
       }else if(value.status==='panel_open' || value.status==='busy'){
         next=clock()+3000;
       }else if(value.status==='inactive'){stop();message='屏幕分析已停止。';}
-      else if(!['busy','throttled','panel_open'].includes(value.status)){
+      else{
         result('errors');stop();verification=value.status;connectionProblem=true;denied=value.status==='denied';message=(failures[value.status] || '屏幕分析暂不可用。')+'已停止，可手动检查。';
       }
     }catch{

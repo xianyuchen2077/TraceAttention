@@ -5,7 +5,7 @@ const {prompt:reviewPrompt,parseDraft}=require('./study-review.cjs');
 const {safeSummary,validId}=require('./screen-memory.cjs');
 const {resolveVisionEndpoint} = require('../../../../frontend/pages/attention/vision-endpoint.js');
 
-const MIN_INTERVAL = 60_000;
+const {intervalSeconds,supportsSequence} = require('../../../../frontend/pages/attention/vision-settings.js');
 const JPEG_LIMIT = 768 * 1024;
 const RESPONSE_LIMIT = 16 * 1024;
 const ERROR_LIMIT = 4 * 1024;
@@ -153,9 +153,11 @@ function createScreenVision(electron, options = {}) {
     try {
       const display = getDisplay();
       if (!display || display.id == null) return {status:'unavailable'};
+      // Keep the one-minute minimum for older clients without an explicit interval.
+      const seconds=intervalSeconds(task,60);
       session = {id:String(display.id), label:String(display.label || '显示器 '+display.id),
         goal:task.goal, step:task.step, frames:[], stepIndex:0,
-        multiFrame:task.multiFrame===true && (task.minutes===undefined || task.minutes===1),
+        intervalMs:seconds*1000, multiFrame:task.multiFrame===true && supportsSequence(seconds),
         started:task.memory===true?task.started:null};
       return {status:'ok', display:session.label};
     } catch {return {status:'unavailable'};}
@@ -179,7 +181,7 @@ function createScreenVision(electron, options = {}) {
     if (!session) return {status:'inactive'};
     if (!captureAllowed()) return {status:'panel_open'};
     if (flight) return {status:'busy'};
-    if (now() - lastAttempt < MIN_INTERVAL) return {status:'throttled'};
+    if (now() - lastAttempt < session.intervalMs) return {status:'throttled'};
     const access = permission();
     if (access !== 'ok') {stop();return {status:access};}
     const target = session, controller = new AbortController();
@@ -215,7 +217,7 @@ function createScreenVision(electron, options = {}) {
       const system=screenPrompt(target.multiFrame,Boolean(target.started));
       const limit=target.started?320:target.multiFrame?128:24;
       const current={at,jpeg,grid:target.multiFrame?fingerprint(source.thumbnail):null};
-      const frames=target.multiFrame?sequence(target.frames,current):[current];
+      const frames=target.multiFrame?sequence(target.frames,current,target.intervalMs):[current];
       const prompt = JSON.stringify({goal:target.goal,step:target.step,
         ...(frames.length>1 ? {secondsAgo:frames.map(frame=>Math.round((current.at-frame.at)/1000))} : {})});
       const images = frames.map(frame => {

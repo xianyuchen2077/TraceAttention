@@ -419,3 +419,25 @@ test('combined mode accepts legacy formats and redacts unrelated summaries, reje
   assert.equal(rows[0].summary,'第 64 页');
   assert.doesNotMatch(JSON.stringify(rows),/私聊内容|mock-key/);
 });
+
+test('10 秒模式按授权频率限流，四帧按秒计时，间隔超过 40 秒重置',async()=>{
+  const {service,state,task}=fixture();
+  service.configure(config);
+  const start=()=>service.start({...task,intervalSeconds:10,multiFrame:true});
+  assert.equal(start().status,'ok');
+  state.answer=JSON.stringify({relation:'aligned',change:'still',novelty:'same'});
+  const read=async ms=>{state.time+=ms;return (await service.analyze()).status;};
+  assert.equal(await read(10000),'ok');
+  assert.equal(await read(9999),'throttled');
+  assert.equal(await read(1),'ok');
+  assert.equal(await read(10000),'ok');
+  assert.equal(await read(10000),'ok');
+  const images=()=>state.requests.at(-1).body.messages[0].content;
+  assert.deepEqual(JSON.parse(images()[0].text).secondsAgo,[30,20,10,0]);
+  assert.equal(await read(40001),'ok');
+  assert.equal(images().length,2);
+  service.stop();start();
+  assert.equal(await read(9999),'throttled');
+  assert.equal(await read(1),'ok');
+  assert.equal(state.captures.length,6);
+});

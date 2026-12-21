@@ -72,7 +72,7 @@ async function showStudyHint(){
         const review=doc.savedReview && !doc.savedReview.stale?doc.savedReview:doc.review;
         box.textContent='学习线索 · '+review.overview+'\n自测 · '+review.question+
           '\n在「任务记录 → 学习记忆」查看并安排下次复习。';
-      }else box.textContent='最近学习线索 · '+entry.at.slice(11,16)+' · '+entry.summary;
+      }else box.textContent='最近学习线索 · '+entry.at.slice(11,19)+' · '+entry.summary;
     }
   }catch{ /* The task itself stays available when the Markdown file is missing. */ }
 }
@@ -81,7 +81,7 @@ function visionControls(){
   const state=vision.state();
   return buttons(button('complete','完成这步',true),
     button(state.active?'vision-stop':'vision-open',state.active?'停止屏幕分析':'AI 屏幕分析'))+
-    (state.active?'<small>每 '+state.minutes+' 分钟 · '+(state.multiFrame?'连续画面':'单张画面')+' · '+(state.memoryId?'本轮记入 Markdown':'仅当前步骤')+' · 收起后分析</small>':'')+
+    (state.active?'<small>每 '+state.periodLabel+' · '+(state.multiFrame?'连续画面':'单张画面')+' · '+(state.memoryId?'本轮记入 Markdown':'仅当前步骤')+' · 收起后分析</small>':'')+
     (state.message?'<small role="status" class="'+(state.memoryError?'note':'')+'">'+E(state.message)+'</small>':'');
 }
 function rhythmPage(){
@@ -113,12 +113,12 @@ function visionPage(){
     '<small>连接配置仅在本次应用运行期间有效。更换地址或协议须重新输入密钥。</small>'+
     buttons(button('vision-configure','应用配置'),state.configured?button('vision-clear','清除配置与密钥'):'')+
     (state.configured?'</details><p>接收方：<strong>'+E(receiver)+'</strong><br>截图范围：'+E(state.display || '主猫开启时所在的显示器')+'</p>'+
-      '<label class="vision-period">分析间隔<select id="vision-period">'+[1,3,5,10].map(n=>'<option value="'+n+'">每 '+n+' 分钟</option>').join('')+'</select></label>'+
-      '<label class="check"><input id="vision-multi" type="checkbox">比较连续画面（仅 1 分钟）</label>'+
+      '<label class="vision-period">分析间隔<select id="vision-period">'+VisionSettings.intervals.map(n=>'<option value="'+n+'">每 '+VisionSettings.periodLabel(n)+'</option>').join('')+'</select></label>'+
+      '<label class="check"><input id="vision-multi" type="checkbox">比较连续画面（10 秒或 1 分钟）</label>'+
       '<small>同一步骤会重发最多 3 张旧图，可能增加费用。换步后不复用。</small>'+
       '<label class="check"><input id="vision-memory" type="checkbox" checked>本轮持续记录学习记忆</label>'+
       '<small>摘要存为本地明文 Markdown。关闭后只分析当前一步，不写文件。</small>'+
-      '<label class="check vision-scope"><input id="vision-consent" type="checkbox"><span id="vision-scope">同意本轮每次发送 1 张整屏截图和任务文字，在本机保存学习记忆</span></label>'+
+      '<label class="check vision-scope"><input id="vision-consent" type="checkbox"><span id="vision-scope">同意本轮每 10 秒发送 1 张整屏截图和任务文字，在本机保存学习记忆</span></label>'+
       button('vision-start','开始分析并收起',true):'')+
     '</fieldset>'+(state.denied && bridge.openRecordingSettings?button('vision-recording-settings','打开录屏设置'):'')+buttons(button('work-current','返回'))+'<p role="status">'+E(state.message)+'</p>');
 
@@ -502,12 +502,13 @@ document.addEventListener('change',event=>{
   }
   if(screen==='work' && workPage==='vision' && ['vision-memory','vision-period','vision-multi'].includes(event.target.id)){
     const multi=document.getElementById('vision-multi');
-    multi.disabled=val('vision-period')!=='1';
+    const seconds=Number(val('vision-period'));
+    multi.disabled=!VisionSettings.supportsSequence(seconds);
     if(multi.disabled)multi.checked=false;
     document.getElementById('vision-consent').checked=false;
     const memory=document.getElementById('vision-memory').checked;
     document.getElementById('vision-scope').textContent=(memory?'同意本轮':'同意仅当前步骤')+
-      '每次发送 '+(multi.checked?'1 至 4':'1')+' 张整屏截图和任务文字'+
+      '每 '+VisionSettings.periodLabel(seconds)+'发送 '+(multi.checked?'1 至 4':'1')+' 张整屏截图和任务文字'+
       (memory?'，在本机保存学习记忆':'，不写入学习记忆');
     return;
   }
@@ -669,7 +670,7 @@ document.addEventListener('click',async event=>{
         if(val('vision-key') || val('vision-model').trim()!==vision.state().model || resolveVisionEndpoint(val('vision-endpoint').trim(),val('vision-protocol')).endpoint!==vision.state().endpoint || val('vision-protocol')!==vision.state().protocol){notice.textContent='请先应用修改后的配置。';break;}
         if(!document.getElementById('vision-consent')?.checked){document.getElementById('vision-consent')?.focus?.();notice.textContent='请确认本轮截图的发送范围。';break;}
         await vision.start(session,true,{memory:Boolean(document.getElementById('vision-memory')?.checked),
-          multiFrame:Boolean(document.getElementById('vision-multi')?.checked),minutes:Number(val('vision-period'))});
+          multiFrame:Boolean(document.getElementById('vision-multi')?.checked),intervalSeconds:Number(val('vision-period'))});
         if(vision.state().active && screen==='work' && workPage==='vision'){
           workPage='current';render();await bridge?.hidePanel?.();
         }

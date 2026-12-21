@@ -15,10 +15,27 @@ function setup({giveMoreTime,observe}={}){
   };
   const ui=createAttentionVision(bridge,{clock:()=>now,changed(){},giveMoreTime,
     result:(...args)=>{results.push(args[0]);observe?.(...args);},remind:()=>reminders++});
-  return {ui,results,bridge,hostStop:()=>hostStopped(),pass:()=>{now+=60000;},set:v=>reply=v,counts:()=>({calls,reminders,stopped})};
+  return {ui,results,bridge,hostStop:()=>hostStopped(),pass:(ms=60000)=>{now+=ms;},set:v=>reply=v,counts:()=>({calls,reminders,stopped})};
 }
 
-test('no screen work without an explicit session consent or before the first minute',async()=>{
+test('默认每 10 秒分析一次，收起前和未到期不截屏，长时间中断会重新计数',async()=>{
+  const x=setup(),task={started:12,goal:'复习',step:'看图'};
+  let approved;
+  x.bridge.visionStart=async input=>{approved=input;return {status:'ok'};};
+  await x.ui.load();await x.ui.start(task,true,{memory:true,multiFrame:true});
+  assert.equal(approved.intervalSeconds,10);
+  assert.equal(approved.multiFrame,true);
+  assert.match(x.ui.state().message,/10 秒/);
+  x.set({status:'ok',assessment:'off_task',memory:'saved'});
+  const tick=async(ms,blocked=false)=>{x.pass(ms);await x.ui.tick(blocked,task);};
+  await tick(9999);await tick(1,true);assert.equal(x.counts().calls,0);
+  await tick(0);await tick(9999);assert.equal(x.counts().calls,1);
+  await tick(1);assert.equal(x.counts().calls,2);assert.equal(x.counts().reminders,1);
+  await tick(10000);await tick(40001);assert.equal(x.counts().reminders,1);
+  await tick(10000);assert.equal(x.counts().reminders,2);
+});
+
+test('no screen work without an explicit session consent or before the selected interval',async()=>{
   const x=setup();
   assert.equal(createAttentionVision({},{}),null);
   for(const field of ['model','endpoint','protocol']) assert.equal(x.ui.state()[field],'');
@@ -36,7 +53,7 @@ test('no screen work without an explicit session consent or before the first min
 test('requires two consecutive off-task classifications; mixed and uncertain reset the sequence',async()=>{
   const x=setup();await x.ui.load();await x.ui.start({goal:'g',step:'s'},true);
   for(const assessment of ['off_task','mixed','off_task','uncertain','aligned','off_task','off_task']){
-    x.set({status:'ok',assessment});x.pass();await x.ui.tick(false);
+    x.set({status:'ok',assessment});x.pass(10000);await x.ui.tick(false);
   }
   assert.equal(x.counts().reminders,1);
   assert.equal(x.ui.state().connectionProblem,false);
@@ -57,7 +74,7 @@ test('a multi-frame loop prompts gently, while a familiar pattern grants one ext
   for(const familiar of [true,false]){
     const scenes=[];
     const x=setup({giveMoreTime:()=>familiar,observe:(relation,scene,at)=>scenes.push([relation,scene,at])});
-    await x.ui.load();await x.ui.start({goal:'g',step:'s'},true);
+    await x.ui.load();await x.ui.start({goal:'g',step:'s'},true,{minutes:1});
     async function read(scene){
       x.set({status:'ok',assessment:scene==='off_task'?scene:'aligned',scene});
       x.pass();await x.ui.tick(false);
@@ -164,6 +181,7 @@ test('task card submits the rendered fields, identifies the receiver and reconfi
   assert.deepEqual(submitted,{...input,endpoint:'https://fixture.invalid/v1/chat/completions',expectedRevision:0});
   assert.match(view.html,/最终请求地址 · https:\/\/fixture\.invalid\/v1\/chat\/completions/);
   assert.match(view.html,/首次屏幕分析时将验证服务响应/);
+  assert.match(view.html,/<select id="vision-period"><option value="10">每 10 秒<\/option>/);
   assert.match(view.html,/<details><summary>编辑连接与密钥<\/summary>/);
   assert.match(view.html,/重发最多 3 张旧图/);
   assert.match(view.html,/明文 Markdown/);
@@ -181,7 +199,7 @@ test('task card submits the rendered fields, identifies the receiver and reconfi
   assert.ok(!view.html.includes(input.key));
   controls.get('vision-consent').checked=true;
   await click('vision-start');
-  assert.deepEqual(starts,[{goal:'goal',step:'step',displayId:'1',expectedRevision:0}]);
+  assert.deepEqual(starts,[{goal:'goal',step:'step',displayId:'1',expectedRevision:0,intervalSeconds:10}]);
   assert.match(view.html,/截图范围：测试屏二/);
   assert.equal(controls.get('vision-consent').checked,false);
   await click('vision-start');assert.equal(starts.length,1);
@@ -274,7 +292,7 @@ test('screen analysis requests macOS consent only after Start and revalidates th
       if(outcome==='cancelled')x.ui.stop();
       grant({status:outcome==='denied'?'denied':'ok'});
       await starting;
-      const original={...task,displayId:'primary',expectedRevision:3};
+      const original={...task,displayId:'primary',expectedRevision:3,intervalSeconds:10};
       assert.deepEqual(starts,outcome==='denied' || outcome==='cancelled' ? [original] : [original,original]);
       assert.equal(requests,1);
       assert.equal(x.ui.state().active,outcome==='ok');
@@ -322,9 +340,9 @@ test('equivalent base addresses reuse only the key for that receiver and protoco
 test('首次可能偏离提示进度，第二次触发核对，配置状态区分待验证与失败',async()=>{
   const x=setup(), form=require('../frontend/pages/attention/vision-settings.js');
   await x.ui.load();await x.ui.start({goal:'g',step:'s'},true);
-  x.set({status:'ok',assessment:'off_task'});x.pass();await x.ui.tick(false);
+  x.set({status:'ok',assessment:'off_task'});x.pass(10000);await x.ui.tick(false);
   assert.match(x.ui.state().message,/1\/2/);assert.equal(x.counts().reminders,0);
-  x.pass();await x.ui.tick(false);assert.equal(x.counts().reminders,1);
+  x.pass(10000);await x.ui.tick(false);assert.equal(x.counts().reminders,1);
   assert.match(form.verificationText(),/待验证/);
   assert.match(form.verificationText('ok'),/验证通过/);
   assert.match(form.verificationText('auth_error'),/密钥/);
@@ -379,4 +397,12 @@ test('已保存的回顾可以推迟一次询问，间隔过长或有新进展�
     await sample('off_task');assert.equal(x.counts().reminders,1);
     assert.equal(task.rhythm.length,4);
   }
+});
+
+test('跨进程时钟误差导致限流时下一秒重试，不空等一整轮',async()=>{
+  const x=setup();await x.ui.load();await x.ui.start({goal:'g',step:'s'},true);
+  x.set({status:'throttled'});x.pass(10000);await x.ui.tick(false);
+  x.set({status:'ok',assessment:'aligned'});x.pass(999);await x.ui.tick(false);
+  assert.equal(x.counts().calls,1);
+  x.pass(1);await x.ui.tick(false);assert.deepEqual(x.results,['aligned']);
 });

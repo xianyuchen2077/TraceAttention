@@ -2,6 +2,15 @@
 
 const VisionSettings = (() => {
   const resolve = typeof module === 'object' ? require('./vision-endpoint.js').resolveVisionEndpoint : resolveVisionEndpoint;
+  const intervals = Object.freeze([10,60,180,300,600]);
+  const periodLabel = seconds => seconds < 60 ? seconds+' 秒' : (seconds/60)+' 分钟';
+  const supportsSequence = seconds => seconds === 10 || seconds === 60;
+  function intervalSeconds(options, fallback = intervals[0]) {
+    // Older task cards only supplied minutes. Never interpret 10 minutes as 10 seconds.
+    const value = options.intervalSeconds ?? (options.minutes * 60);
+    return intervals.includes(value) ? value : fallback;
+  }
+
   const fieldMessages = {
     endpoint: '请填写 HTTPS 根地址、/v1 地址或完整推理端点。地址不能包含账号、密码、查询参数或片段。',
     protocol: '请选择服务商支持的接口协议。',
@@ -47,6 +56,6 @@ const VisionSettings = (() => {
     return '最近分析失败 · '+(hints[code] || '请检查截图权限、显示器和网络')+'。可继续手动检查。';
   }
 
-  return {verificationText, addressHint, needsKey, validate, fieldError};
+  return {intervals, intervalSeconds, periodLabel, supportsSequence, verificationText, addressHint, needsKey, validate, fieldError};
 })();
 if (typeof module === 'object') module.exports = VisionSettings;

@@ -17,7 +17,7 @@ const RhythmChart = (() => {
     if (!nodes.length) return '';
     const date = new Date(nodes[0].at).toDateString() !== new Date(nodes.at(-1).at).toDateString();
     const format = new Intl.DateTimeFormat('zh-CN', {
-      ...(date ? {month:'numeric',day:'numeric'} : {}), hour:'2-digit',minute:'2-digit',hour12:false
+      ...(date ? {month:'numeric',day:'numeric'} : {}), hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false
     });
     const items = nodes.map(({at,scene,mark},i) => {
       const time = format.format(at);

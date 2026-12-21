@@ -210,9 +210,10 @@ if (!process.versions.electron) {
       hostNow+=delta;
       await js('globalThis.__smokeNow+='+delta+';tick()');
     };
-    await tick(59999);assert.equal(rendererAttempts,0);
+    assert.match(await js("document.getElementById('vision-controls').innerText"),/每 10 秒/);
+    await tick(9999);assert.equal(rendererAttempts,0);
     await tick(1);await until(()=>requests===1,'First synthetic frame was not analyzed');
-    await tick(59999);assert.equal(rendererAttempts,1);
+    await tick(9999);assert.equal(rendererAttempts,1);
     assert.equal((await js('window.traceattention.visionAnalyze()')).status,'throttled');
     assert.equal(reads,1);assert.equal(requests,1);
     await tick(1);await until(async()=>await badge()==='视觉待核对','Second synthetic verdict did not raise visual reminder');
@@ -225,12 +226,12 @@ if (!process.versions.electron) {
     await action('complete');await action('next');
     assert.equal(await currentStep(),'合上材料，用自己的话解释');
     await action('hide-panel');await until(()=>!panel.isVisible(),'Panel remained open');
-    await pause(850);await tick(60000);
+    await pause(850);await tick(10000);
     await until(()=>requests===3,'Memory did not continue into the second step');
     await until(()=>js("document.querySelector('#vision-controls')?.innerText.includes('第 64 页')"),'No visible summary');
     for(const [i,item] of summaries.entries()){
       if(!i)continue;
-      await tick(60000);
+      await tick(10000);
       await until(()=>js("document.querySelector('#vision-controls')?.innerText.includes("+JSON.stringify(item)+")"),'No summary for '+item);
     }
     const memoryDir=path.join(profile,'study-memory');
@@ -280,6 +281,7 @@ if (!process.versions.electron) {
     await until(()=>inRecords("document.getElementById('review-overview')?.value.includes('泡茶任务的 Plan 0')"),'Missing local review');
     assert.equal(await inRecords("document.getElementById('memory-select').value"),'1797400800000');
     assert.equal(await inRecords("document.querySelectorAll('#memory-round .rhythm-chart li').length"),2);
+    assert.match(await inRecords("document.querySelector('#memory-round .rhythm-chart time').textContent"),/\d\d:\d\d:30$/);
     assert.match(await inRecords("document.getElementById('memory-round').innerText"),/已完成 1.*待做 2/s);
     assert.match(await inRecords("document.getElementById('memory-round').innerText"),/还在做/);
     assert.match(await inRecords("document.getElementById('review-repeats').innerText"),/出现 3 次.*再现 1 次/);

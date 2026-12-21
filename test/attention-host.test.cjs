@@ -451,9 +451,10 @@ test('桌面通道只转发已勾选的多帧授权，换步时传递同名步�
     ipcRenderer:{invoke:(_,payload)=>structuredClone(payload)},
     contextBridge:{exposeInMainWorld:(_,api)=>{panel=api}}
   })});
-  const task={goal:'复习',step:'读图',started:1,memory:true,multiFrame:true,notes:'本地备注'};
+  const task={goal:'复习',step:'读图',started:1,memory:true,multiFrame:true,intervalSeconds:10,notes:'本地备注'};
   const approved=panel.visionStart(task);
   assert.equal(approved.multiFrame,true);
+  assert.equal(approved.intervalSeconds,10);
   assert.equal(approved.notes,undefined);
   assert.equal(panel.visionStart({...task,multiFrame:'true'}).multiFrame,undefined);
   assert.deepEqual(panel.visionAnalyze({...task,stepIndex:3}),{step:'读图',started:1,stepIndex:3});

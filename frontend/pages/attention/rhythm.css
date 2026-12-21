@@ -17,7 +17,7 @@
 .rhythm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .rhythm-head h1 { margin: 0; }
 .rhythm-chart {
-  --columns: minmax(40px,.7fr) 23px minmax(55px,1fr) minmax(76px,1fr);
+  --columns: minmax(54px,.85fr) 23px minmax(55px,1fr) minmax(76px,1fr);
   margin: 6px 0;
   font-size: 12px;
 }

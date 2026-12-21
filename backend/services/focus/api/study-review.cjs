@@ -35,7 +35,7 @@ function buildReview(doc,size){
     if(group.count && previous!==topic)group.returns++;
     group.count++;
     if(text.length>group.example.length)group.example=text;
-    group.times.push(item.at.slice(11,16));
+    group.times.push(item.at.slice(11,19));
     previous=topic;
   }
   if(!samples.length)return null;

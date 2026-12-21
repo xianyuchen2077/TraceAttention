@@ -68,6 +68,8 @@ if (!process.versions.electron) {
           assert(JSON.parse(text.text).step);
           const offset = requests < 4 ? 0 : 4;
           assert.equal(frames.length,requests-offset+1);
+          if(frames.length>1)assert.deepEqual(JSON.parse(text.text).secondsAgo,
+            frames.map((_,i)=>(frames.length-1-i)*(offset===0?60:10)));
           frames.forEach((frame,i)=>assert.equal(frame.image_url.url,'data:image/jpeg;base64,'+images[offset+i].toJPEG(70).toString('base64')));
           requests++;
           const relation = [3,4].includes(requests)?'off_task':'aligned';
@@ -184,13 +186,13 @@ if (!process.versions.electron) {
     await configure();
     await js(`(()=>{
       const el=id=>document.getElementById('vision-'+id);
-      if(el('multi').checked || !el('memory').checked)throw Error('Unexpected capture defaults');
+      if(el('period').value!=='10' || el('multi').checked || !el('memory').checked)throw Error('Unexpected capture defaults');
       el('consent').click();
       el('multi').click();
       if(el('consent').checked || !el('scope').textContent.includes('1 至 4'))throw Error('Scope changed without reconsent');
-      el('period').value='3';el('period').dispatchEvent(new Event('change',{bubbles:true}));
+      el('period').value='180';el('period').dispatchEvent(new Event('change',{bubbles:true}));
       if(!el('multi').disabled || el('multi').checked)throw Error('History should be disabled for 3 min');
-      el('period').value='1';el('period').dispatchEvent(new Event('change',{bubbles:true}));
+      el('period').value='60';el('period').dispatchEvent(new Event('change',{bubbles:true}));
       el('multi').click();el('memory').click();
     })()`);
     await action('vision-start');
@@ -276,7 +278,7 @@ if (!process.versions.electron) {
     await until(()=>!panel.isVisible(),'Second task card did not collapse');
     await pause(850);
     for (const expected of ['aligned','aligned,progress','aligned,progress,aligned','aligned,progress,aligned,loop']) {
-      await tick(60000);
+      await tick(10000);
       await until(async()=>await trail()===expected,'Missing sequence '+expected);
     }
     assert.equal(await badge(),'视觉待核对');

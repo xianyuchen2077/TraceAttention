@@ -140,3 +140,12 @@ test('不把模型对学习能力的断言当作观察结论',()=>{
     assert.equal(parseDraft(JSON.stringify({...ai,overview:claim}),[{id:1,text:'第64页，泡茶'}]),null);
   }
 });
+
+test('10 秒采样时，同一分钟内回看同一页可以区分两次时间',t=>{
+  const {journal,read}=sample(t);
+  for(const offset of [10000,20000]){
+    journal.append({started,goal:'复习',step:'翻页',at:started+offset,summary:'第 64 页',assessment:'aligned'});
+  }
+  const doc=read();
+  assert.deepEqual(doc.review.repeats[0].times,doc.entries.map(item=>item.at.slice(11,19)));
+});

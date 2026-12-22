@@ -38,6 +38,8 @@ header :focus-visible { outline-color: var(--lemon); }
 main { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 #view { overflow: auto; padding: 9px 12px; overflow-wrap: anywhere; scrollbar-width: thin; }
 #notice { margin: 0; }
+#test-recording { flex: none; margin: 0; padding: 3px 10px; background: var(--lemon); font-size: 12px; font-weight: 600; }
+#test-recording[data-failed] { background: var(--blush); }
 #notice:not(:empty) { padding: 4px 12px; border-top: 1px solid var(--ink); background: var(--blush); }
 
 h1, h2, p { margin: 0 0 6px; }

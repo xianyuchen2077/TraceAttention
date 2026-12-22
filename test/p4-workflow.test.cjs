@@ -4,11 +4,11 @@ const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/st
 const dir='../frontend/pages/attention/';
 const M=require(dir+'session.js');
 const code=fs.readFileSync(require.resolve(dir+'attention.js'),'utf8');
-function ui(storage,accept=false){
+function ui(storage,accept=false,bridge){
  const events={}, vals={}, dialogs=[], view={innerHTML:'',insertAdjacentHTML(p,v){this.innerHTML+=v}}, notice={};
  const document={querySelector:s=>s==='#notice'?notice:view,getElementById:k=>Object.hasOwn(vals,k)?{value:vals[k],checked:vals[k]===true}:null,
   hasFocus:()=>false,addEventListener:(n,cb)=>{events[n]=cb}};
- const window={confirm:text=>{dialogs.push(text);return accept;}};
+ const window={traceattention:bridge,confirm:text=>{dialogs.push(text);return accept;}};
  const ctx=vm.createContext({window,document,localStorage:storage,Date,AttentionSession:M,RhythmChart:{hint:()=>""},setInterval(){},structuredClone});
  const run=(s)=>vm.runInContext(s,ctx);
  run(code);
@@ -25,6 +25,18 @@ const fresh=()=>{const data=mem();M.write(data,{anchor:old});return data};
 const prepare=(u)=>u.run('session=M.start({...M.starters[1],items:[]},202);goto("work");goto("pause")');
 
 const begin=u=>u.run('session=M.start({...M.starters[0],items:[]},101);goto("work")');
+test('未启用 AI 时也能记录任务暂停、续接、完成和撤销，日志不带任务原文',async()=>{
+  const logs=[],s=mem(),u=ui(s,false,{researchEvent:(_,row)=>logs.push(row)});
+  u.run('testSession={id:"session"}');
+  begin(u);
+  await u.click('pause');await u.click('save-anchor',{next:'第二天再写'});
+  await u.click('load');await u.click('resume',{next:'第二天再写'});
+  await u.click('complete');await u.click('next',{next:writing.queue[0]});
+  await u.click('undo-step');
+  assert.deepEqual(logs.map(row=>row.event),['task_pause','task_resume','step_done','step_undo']);
+  assert(logs.every(row=>row.round===101));
+  assert.doesNotMatch(JSON.stringify(logs),/第二天|初稿/);
+});
 test('准备页能查看完整计划、返回重选，最近任务说明会新开一轮',async()=>{
   const s=mem();M.write(s,{recent:[M.starters[0]]});const u=ui(s);
   assert.match(u.view.innerHTML,/新一轮.*完成交付.*列出想表达/);
@@ -135,7 +147,7 @@ test('旧返回点能恢复，备用进度、个人标记和任务计划能一�
   assert.equal(row.changes.length,1);
 });
 
-test('学习记忆继续写入且中途暂停时，稍后回答仍标记触发提醒的节点',async()=>{
+test('注意力回顾继续写入且中途暂停时，稍后回答仍标记触发提醒的节点',async()=>{
   for(const keep of [true,false]){
     const store=mem(),u=ui(store);
     begin(u);

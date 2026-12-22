@@ -5,6 +5,7 @@ const { pathToFileURL } = require('node:url');
 const {randomUUID} = require('node:crypto');
 const { createMacActivity } = require('../../focus/api/mac-activity.cjs');
 const { createScreenMemory } = require('../../focus/api/screen-memory.cjs');
+const { createResearchData } = require('../../focus/api/research-data.cjs');
 const { createScreenVision } = require('../../focus/api/screen-vision.cjs');
 
 const petSize = {width:162, height:168};
@@ -57,7 +58,7 @@ function dockPosition(display, platform = process.platform) {
   return {x, y:area.y + area.height - petSize.height - (inset === 0 ? 2 : 0)};
 }
 
-async function startAttention(electron, {activity = process.platform === 'win32' ? require('../../focus/api/windows-activity.cjs') : createMacActivity(electron), makeVision = createScreenVision} = {}) {
+async function startAttention(electron, {activity = process.platform === 'win32' ? require('../../focus/api/windows-activity.cjs') : createMacActivity(electron), makeVision = createScreenVision, researchClock} = {}) {
   const { app, BrowserWindow, screen, ipcMain } = electron;
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   await app.whenReady();
@@ -103,6 +104,45 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   const petDisplay = () => screen.getDisplayMatching(pet.getBounds());
   let privateWindowHiddenAt = -Infinity;
   const memory=createScreenMemory(path.join(app.getPath('userData'),'study-memory'));
+  const research=createResearchData(path.join(app.getPath('userData'),'research-data'),app.getVersion?.(),researchClock);
+  app.on('before-quit',()=>research.close());
+  function publishResearch(){
+    const contents=panel.webContents;
+    if(!contents.isDestroyed?.() && contents.mainFrame?.url===pathToFileURL(files.panel).href)
+      contents.send('traceattention:researchState',research.state());
+  }
+  ipcMain.handle('traceattention:researchState',event=>owned(event,'panel')?research.state():{status:'denied'});
+  ipcMain.on('traceattention:researchEvent',(event,id,data)=>{
+    if(!owned(event,'panel') || !id || id!==research.state().active?.id)return;
+    if(!research.record(data) && research.state().failed)publishResearch();
+  });
+  ipcMain.handle('traceattention:research',async(event,action,input={})=>{
+    if(!owned(event,'records') || !windows.records.isVisible())return {status:'denied'};
+    try{
+      if(action==='query')return research.query(input);
+      if(action==='start' || action==='stop'){
+        const result=action==='start'?research.start(input):research.stop(input.id);
+        publishResearch();
+        return result;
+      }
+      if(action==='folder'){
+        const error=await electron.shell.openPath(research.directory());
+        return {status:error?'unavailable':'ok'};
+      }
+      if(action==='export' && ['sqlite','csv'].includes(input.format) && typeof input.test==='string'){
+        const {format,test}=input;
+        const name='traceattention-'+(test?'session':'all')+'-'+Date.now()+'.'+format;
+        const choice=await electron.dialog.showSaveDialog(windows.records,{
+          title:test?'导出选中的测试':'导出全部测试',defaultPath:path.join(app.getPath('downloads'),name),
+          filters:[{name:format==='sqlite'?'SQLite 数据库':'CSV 表格',extensions:[format]}]
+        });
+        if(choice.canceled || !choice.filePath)return {status:'canceled'};
+        research.exportFile(choice.filePath,format,test);
+        return {status:'ok',file:path.basename(choice.filePath)};
+      }
+      return {status:'invalid_input'};
+    }catch{return {status:'unavailable'};}
+  });
   const vision = makeVision(electron, {
     getDisplay: petDisplay, memory,
     canCapture: () => !quitting && !panel.isVisible() && !windows.records?.isVisible() &&
@@ -265,7 +305,12 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   let revision = 0;
   ipcMain.handle('traceattention:memorySave',(event,input)=>{
     if(!owned(event,'records') || !windows.records.isVisible())return {status:'denied'};
-    try{return memory.saveReview(input);}catch{return {status:'unavailable'};}
+    try{
+      const result=memory.saveReview(input);
+      if(result.status==='ok' && !research.record({event:'review_save',round:input.started}) && research.state().failed)
+        publishResearch();
+      return result;
+    }catch{return {status:'unavailable'};}
   });
   ipcMain.handle('traceattention:memoryReview',async(event,input)=>{
     if(!owned(event,'records') || !windows.records.isVisible())return {status:'denied'};

@@ -82,5 +82,8 @@
       "icon": "frontend/pages/attention-pet/icon.icns",
       "category": "public.app-category.productivity"
     }
+  },
+  "dependencies": {
+    "node-sqlite3-wasm": "0.9.0"
   }
 }

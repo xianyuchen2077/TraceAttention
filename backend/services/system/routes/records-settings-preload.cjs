@@ -2,6 +2,7 @@
 const {contextBridge, ipcRenderer} = require('electron');
 
 contextBridge.exposeInMainWorld('traceattentionSettings', {
+  research: (action,input)=>ipcRenderer.invoke('traceattention:research',action,input),
   memorySave: input=>ipcRenderer.invoke('traceattention:memorySave',input),
   memoryReview: input=>ipcRenderer.invoke('traceattention:memoryReview',input),
   memoryRead: id=>ipcRenderer.invoke('traceattention:memoryRead',id),

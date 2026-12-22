@@ -31,7 +31,7 @@ function createScreenMemory(folder){
     if(!validId(at) || !Object.hasOwn(labels,assessment))throw Error('Invalid observation');
     checkFolder(true);
     const {file,size}=fileFor(started);
-    const head=size?'':'# 学习记忆 · '+plain(goal,180)+'\n\n开始于 '+stamp(started)+
+    const head=size?'':'# 注意力回顾 · '+plain(goal,180)+'\n\n开始于 '+stamp(started)+
       '（本地时间）  \n以下是 AI 对屏幕的观察，页码与内容请以原材料为准。\n\n'+
       '| 观察时间 | 当前步骤 | 画面判断 | 学习内容与位置 |\n| --- | --- | --- | --- |\n';
     const row='| '+[stamp(at),plain(step,180),labels[assessment],safeSummary(assessment,summary) || '—'].join(' | ')+' |\n';
@@ -54,7 +54,7 @@ function createScreenMemory(folder){
       return b.toString('utf8',0,fs.readSync(fd,b,0,b.length,offset));
     }
     try{
-      const goal=chunk(0,1024).split(/\r?\n/)[0].replace(/^# 学习记忆 · /,'');
+      const goal=chunk(0,1024).split(/\r?\n/)[0].replace(/^# (?:学习记忆|注意力回顾) · /,'');
       const lines=chunk(Math.max(0,size-recentBytes),recentBytes).split(/\r?\n/);
       const entries=[];
       for(const line of lines){

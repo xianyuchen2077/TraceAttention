@@ -67,12 +67,13 @@
     writing = false;
     refreshAfterWrite = false;
     revision = null;
-    for(const name of ['records','memory','api']){
+    for(const name of ['records','memory','research','api']){
       el(name+'-page').hidden=tab!==name;
       if(tab===name)el('nav-'+name).setAttribute('aria-current','page');
       else el('nav-'+name).removeAttribute('aria-current');
     }
     if(tab==='memory')void StudyMemoryReader.refresh(false,started);
+    if(tab==='research')void ResearchPanel.refresh();
     window.scrollTo(0,0);
     if (api) {
       fields.disabled = true;
@@ -131,6 +132,7 @@
   });
   navRecords.onclick = () => navigate('records');
   navApi.onclick = () => navigate('api');
+  el('nav-research').onclick=()=>navigate('research');
   el('nav-memory').onclick=()=>navigate('memory');
   const provider=el('api-provider');
   provider.innerHTML=VisionSettings.providerOptions({});

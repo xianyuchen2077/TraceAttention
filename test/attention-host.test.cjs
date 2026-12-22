@@ -10,7 +10,7 @@ const { startAttention, dockPosition } = require('../backend/services/system/api
 
 test('plugin manifest drives both isolated windows and IPC verifies the frame and role', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'attention-host-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => {app.emit('before-quit');fs.rmSync(root, { recursive: true, force: true });});
   fs.mkdirSync(path.join(root, 'plugins/traceattention'), { recursive: true });
   fs.writeFileSync(path.join(root, 'plugins/traceattention/plugin.json'), JSON.stringify({
     id: 'traceattention', panel: 'frontend/pages/a.html', pet: 'frontend/pages/b.html'
@@ -38,7 +38,7 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     isVisible() { return !!this.visible; }
     show() { this.visible = true; this.emit("show"); this.shown = (this.shown || 0) + 1; }
   }
-  const app = Object.assign(new EventEmitter(), {requestSingleInstanceLock: () => true, whenReady: async () => {}, getPath:() => "/Applications/Test.app/Contents/MacOS/Test", getAppPath: () => root});
+  const app = Object.assign(new EventEmitter(), {requestSingleInstanceLock: () => true, whenReady: async () => {}, getPath:name => name==='userData'?root:"/Applications/Test.app/Contents/MacOS/Test", getAppPath: () => root});
   let displayId=11;
   const powerMonitor=new EventEmitter();
   let area = {x:0,y:0,width:1280,height:800};
@@ -68,7 +68,6 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     app, screen, powerMonitor, shell:{showItemInFolder(bundle){revealed.push(bundle);}, async openExternal(url) { settingsUrls.push(url); }}, Menu:{buildFromTemplate(items) { menuItems = items; return {popup(){}}; }},
     BrowserWindow: Window, ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), on: (channel, fn) => listeners.set(channel, fn) }
   },{activity,makeVision});
-  t.after(() => app.emit('before-quit'));
   const [pet, panel, companion] = windows;
   assert.deepEqual([companion.options.width, companion.options.height], [39,37]);
   assert.equal(companion.ignoresMouse,true);
@@ -265,6 +264,25 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   const recordWindow=windows.at(-1);
   assert.match(recordWindow.webContents.mainFrame.url,/attention\/records.html$/);
   assert.equal(path.basename(recordWindow.options.webPreferences.preload),'records-settings-preload.cjs');
+  await t.test('仅可见记录窗能管理测试，只有本场工作台能写入',async()=>{
+    const actor={sender:recordWindow.webContents,senderFrame:recordWindow.webContents.mainFrame};
+    const manage=handlers.get('traceattention:research');
+    const log=listeners.get('traceattention:researchEvent');
+    assert.deepEqual(await manage(panelSender,'start',{participant:'P01'}),{status:'denied'});
+    assert.deepEqual(await manage(guest,'query'),{status:'denied'});
+    recordWindow.hide();
+    assert.deepEqual(await manage(actor,'export',{format:'csv',test:''}),{status:'denied'});
+    recordWindow.show();
+    const {active}=await manage(actor,'start',{participant:'P01'});
+    log(guest,active.id,{event:'task_pause'});
+    log(panelSender,'out-of-date',{event:'step_done'});
+    log(panelSender,active.id,{event:'task_start',goal:'private'});
+    assert.equal((await manage(actor,'stop',{id:active.id})).status,'ok');
+    log(panelSender,active.id,{event:'task_resume'});
+    const data=await manage(actor,'query');
+    assert.deepEqual(data.rows.map(r=>r.event),['test_stop','task_start','test_start']);
+    assert(!JSON.stringify(data).includes('private'));
+  });
   await t.test('records settings require the visible, exact main frame and a matching revision', async()=>{
     const actor = {sender:recordWindow.webContents,senderFrame:recordWindow.webContents.mainFrame};
     const send = (name,input,who=actor)=>handlers.get('traceattention:'+name)(who,input);
@@ -457,7 +475,7 @@ test('records preload exposes configuration and scoped review operations and sen
       assert.equal(name,'traceattentionSettings');api=value;
     }}};
   }});
-  assert.deepEqual(Object.keys(api).sort(),['memoryFolder','memoryList','memoryRead','memoryReview','memorySave','onShowRecords','onVisionConfigChanged','visionClear','visionConfigure','visionStatus']);
+  assert.deepEqual(Object.keys(api).sort(),['memoryFolder','memoryList','memoryRead','memoryReview','memorySave','onShowRecords','onVisionConfigChanged','research','visionClear','visionConfigure','visionStatus']);
   const command=api.visionConfigure({expectedRevision:2,goal:'ignored'});
   assert.equal(command.name,'traceattention:visionConfigure');assert.equal(command.payload.expectedRevision,2);
   assert.ok(!Object.hasOwn(command.payload,'goal'));

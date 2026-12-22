@@ -72,7 +72,7 @@ const StudyMemoryReader=(()=>{
     try{
       const doc=await bridge.memoryRead(Number(select.value));
       if(ticket===generation)display(doc);
-    }catch{if(ticket===generation)status.textContent='无法读取学习记忆，请检查文件和目录权限。';}
+    }catch{if(ticket===generation)status.textContent='无法读取注意力回顾，请检查文件和目录权限。';}
   }
   async function refresh(force=false,requested=0){
     if(StudyReview.dirty()){
@@ -84,14 +84,14 @@ const StudyMemoryReader=(()=>{
     const ticket=++generation;
     const selected=Number(select.value);
     select.disabled=true;select.replaceChildren();body.replaceChildren();
-    status.textContent='正在查找本地记忆…';
+    status.textContent='正在查找本地回顾…';
     try{
       const value=await bridge.memoryList();
       if(ticket!==generation)return;
       if(value.status!=='ok')throw Error('List failed');
       const {sessions}=value;
       if(!sessions.length){
-        status.textContent='尚无学习记忆。在任务卡开启 AI 屏幕分析并勾选「本轮持续记录学习记忆」，首次分析成功后会自动存档。';
+        status.textContent='尚无注意力回顾。在任务卡开启 AI 屏幕分析并勾选「本轮持续保存注意力回顾」，首次分析成功后会自动存档。';
         return;
       }
       const {active,anchor,backup,reports=[]}=workspace();
@@ -105,7 +105,7 @@ const StudyMemoryReader=(()=>{
       select.disabled=false;
       if(requested && !sessions.includes(requested)){
         select.value='';
-        status.textContent='这轮学习记忆已移走或删除，请另选一轮。';
+        status.textContent='这轮注意力回顾已移走或删除，请另选一轮。';
         return;
       }
       select.value=String(requested || [selected,active?.started].find(id=>sessions.includes(id)) || sessions[0]);

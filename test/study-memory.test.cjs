@@ -43,8 +43,12 @@ test('同一轮逐条写 Markdown，重新打开可读取，跳转步骤不串�
   assert.deepEqual(await again.list(),[task.started]);
   const files=fs.readdirSync(folder);assert.equal(files.length,1);assert.match(files[0],/\.md$/);
   const raw=fs.readFileSync(path.join(folder,files[0]),'utf8');
-  assert.match(raw,/^# .*学习记忆/);assert.match(raw,/第64页/);
+  assert.match(raw,/^# .*注意力回顾/);assert.match(raw,/第64页/);
   assert.doesNotMatch(raw,/screenshot fixture|test-private-key|image\/jpeg|vision\.example|data:|base64/);
+  fs.writeFileSync(path.join(folder,files[0]),raw.replace(/^# 注意力回顾/,'# 学习记忆'));
+  const legacy=disk(folder).read(task.started);
+  assert.equal(legacy.goal,doc.goal);
+  assert.deepEqual(legacy.entries,doc.entries);
 });
 test('无关内容和不可确认画面只留分类，超长、敏感或结构异常的摘要不写入',async t=>{
   const folder=directory(t),journal=disk(folder),x=setup(journal,'anthropic');

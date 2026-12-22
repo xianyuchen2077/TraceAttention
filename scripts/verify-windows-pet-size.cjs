@@ -109,21 +109,27 @@ if (!process.versions.electron) {
     await checkAll('initial');
     const panelJS=code=>windows.panel.webContents.executeJavaScript(code);
     await panelJS("document.getElementById('raw').value='保留输入'");
+    // Keep the requested preference even when the work area cannot fit the full card.
+    // Derive the expected size from the display, independently of the renderer and window.
+    const fit=percent=>Math.min(percent/100,area.width/sizes.panel[0],area.height/sizes.panel[1]);
     async function waitForScale(percent){
+      const k=fit(percent);
       const deadline=Date.now()+4000;
       while(Date.now()<deadline){
         const settled=await panelJS(`!document.getElementById('panel-scale').disabled &&
-          Math.abs(innerWidth-268*${percent}/100)<3 &&
-          Math.abs(document.querySelector('header').getBoundingClientRect().height-32*${percent}/100)<1`);
+          document.getElementById('panel-scale').value==='${percent}' &&
+          Math.abs(innerWidth-268*${k})<3 && Math.abs(innerHeight-250*${k})<3 &&
+          Math.abs(document.querySelector('header').getBoundingClientRect().height-32*${k})<1`);
         if(settled)return;
         await sleep(40);
       }
-      throw Error('Viewport did not settle at '+percent+'%');
+      const viewport=await panelJS("({width:innerWidth,height:innerHeight,header:document.querySelector('header').getBoundingClientRect().height,scale:document.body.style.getPropertyValue('--panel-scale')})");
+      throw Error('Viewport did not settle at '+percent+'% '+JSON.stringify({area,k,viewport,bounds:windows.panel.getBounds()}));
     }
     for(const percent of [125,150,175,200,100]){
       await panelJS(`(()=>{const s=document.getElementById('panel-scale');s.value='${percent}';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
       await waitForScale(percent);
-      const k=percent/100;
+      const k=fit(percent);
       const box=windows.panel.getBounds();
       near(box.width,Math.round(268*k),'scaled panel width',2);
       near(box.height,Math.round(250*k),'scaled panel height',2);
@@ -141,7 +147,7 @@ if (!process.versions.electron) {
         const ready=new Promise(resolve=>windows.panel.webContents.once('did-finish-load',resolve));
         windows.panel.reload();await ready;await waitForScale(percent);
         assert.equal(await panelJS("document.getElementById('panel-scale').value"),'150');
-        near(await panelJS("document.querySelector('header').getBoundingClientRect().height"),48,'restored zoom after reload');
+        near(await panelJS("document.querySelector('header').getBoundingClientRect().height"),32*k,'restored zoom after reload');
         await panelJS("document.getElementById('raw').value='保留输入'");
       }
     }

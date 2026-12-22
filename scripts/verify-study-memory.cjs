@@ -42,6 +42,11 @@ if (!process.versions.electron) {
     return nativeImage.createFromBitmap(bitmap,{width,height});
   }
   async function verify(){
+    async function demo(win,name){
+      if(!process.env.TRACEATTENTION_DEMO_DIR)return;
+      await pause(250);
+      fs.writeFileSync(path.join(process.env.TRACEATTENTION_DEMO_DIR,name+'.png'),(await win.capturePage()).toPNG());
+    }
     const profile=fs.realpathSync(app.commandLine.getSwitchValue('user-data-dir'));
     assert.equal(path.relative(profile,fs.realpathSync(process.env.TRACEATTENTION_VISION_PROFILE)), '');
     assert.equal(path.dirname(profile),fs.realpathSync(os.tmpdir()));
@@ -50,6 +55,7 @@ if (!process.versions.electron) {
     const summaries=['第 64 页 · HTA 泡茶示例','第64页 · 泡茶任务的 Plan 0','笔记中的执行顺序','第 64 页 · 泡茶任务图'];
     let hostNow=1797400800000, reviews=0, reads=0, requests=0, rendererAttempts=0;
     await startAttention(electron,{
+      researchClock:()=>hostNow,
       activity:{
         permissionStatus: () => ({status:'ok'}),
         sample() { throw Error('Unexpected local activity sample'); }
@@ -111,6 +117,10 @@ if (!process.versions.electron) {
       await until(()=>getWindow('/attention/records.html')?.isVisible(),'No records after relaunch');
       const win=getWindow('/attention/records.html');
       const run=code=>win.webContents.executeJavaScript(code);
+      await run("document.getElementById('nav-research').click()");
+      await until(()=>run("document.getElementById('test-rows').innerText.includes('结束测试')"),'Test log not restored');
+      assert.equal(await run("document.getElementById('test-toggle').textContent"),'开始记录');
+      assert.equal(await run("document.getElementById('nav-memory').innerText.trim()"),'注意力回顾');
       await run("document.getElementById('nav-memory').click()");
       await until(()=>run("document.getElementById('memory-content').innerText.includes('第 64 页')"),'Offline memory reader did not restore the page');
       assert.equal(await run("document.querySelectorAll('#memory-content li').length"),6);
@@ -156,8 +166,18 @@ if (!process.versions.electron) {
     assert.equal(await recordsJs("document.querySelector('#nav-records').getAttribute('aria-current')"),'page');
     assert.equal(await recordsJs("document.getElementById('api-page').hidden"),true);
     assert.equal(await recordsJs("!window.traceattention && !('visionStart' in window.traceattentionSettings) && !('visionAnalyze' in window.traceattentionSettings)"),true);
+    await recordsJs("document.getElementById('nav-research').click()");
+    await until(()=>recordsJs("!document.getElementById('test-toggle').disabled"),'Research panel not ready');
+    await recordsJs("document.getElementById('test-id').value='P-014';document.getElementById('test-summaries').click();document.getElementById('test-toggle').click()");
+    await until(()=>js("document.getElementById('test-recording').innerText.includes('P-014')"),'Trial indicator missing');
     await recordsJs("document.getElementById('nav-api').click()");
     await until(()=>recordsJs("!document.getElementById('api-fields').disabled"),'Settings did not load');
+    if(process.env.TRACEATTENTION_DEMO_DIR){
+      const preset=id=>recordsJs("(()=>{const field=document.getElementById('api-provider');field.value='"+id+"';field.dispatchEvent(new Event('change'));scrollTo(0,0)})()");
+      await preset('gemini');
+      await demo(recordsWindow,'api-settings');
+      await preset('custom');
+    }
     for(const field of ['endpoint','protocol','model','key'])
       assert.equal(await recordsJs("document.getElementById('api-"+field+"').value"),'');
     await recordsJs(`(()=>{
@@ -205,6 +225,10 @@ if (!process.versions.electron) {
     await js("document.getElementById('vision-consent').click();document.getElementById('vision-memory').click()");
     assert.equal(await js("document.getElementById('vision-consent').checked"),false);
     await js("document.getElementById('vision-memory').click()");
+    if(process.env.TRACEATTENTION_DEMO_DIR){
+      await js("document.getElementById('vision-memory').closest('label').scrollIntoView({block:'start'})");
+      await demo(panel,'capture-consent');
+    }
     await action('vision-start');
     assert.equal(panel.isVisible(),true);assert.equal((await status()).active,false);
     assert.equal(reads+requests,0);
@@ -292,6 +316,7 @@ if (!process.versions.electron) {
     assert.match(await inRecords("document.getElementById('memory-round').innerText"),/已完成 1.*待做 2/s);
     assert.match(await inRecords("document.getElementById('memory-round').innerText"),/还在做/);
     assert.match(await inRecords("document.getElementById('review-repeats').innerText"),/出现 3 次.*再现 1 次/);
+    await demo(second,'study-review');
     await inRecords("document.getElementById('review-note').value='再检查顺序';document.getElementById('review-note').dispatchEvent(new Event('input',{bubbles:true}))");
     await click('nav-records');
     await inRecords("document.querySelector('#records [data-study-id]').click()");
@@ -308,6 +333,21 @@ if (!process.versions.electron) {
     assert.equal(await inRecords("document.documentElement.scrollWidth<=window.innerWidth"),true);
     await inRecords("document.getElementById('review-save-status').scrollIntoView({block:'center'})");
     assert.equal(await inRecords("document.getElementById('nav-memory').getBoundingClientRect().top>=0"),true);
+    await click('nav-research');
+    await until(()=>inRecords("document.getElementById('test-rows').innerText.includes('保存复盘')"),'Review event missing');
+    await click('test-toggle');
+    await until(()=>inRecords("document.getElementById('test-rows').innerText.includes('结束测试')"),'Test was not stopped');
+    await until(()=>js("document.getElementById('test-recording').hidden"),'Test indicator remained visible');
+    const data=await inRecords("window.traceattentionSettings.research('query')");
+    assert.equal(data.tests.length,1);
+    assert.equal(data.tests[0].participant,'P-014');
+    assert.equal(data.rows.filter(row=>row.event==='observation').length,6);
+    for(const name of ['reminder','response','mark','step_done','report_save','vision_start','vision_stop'])
+      assert(data.rows.some(row=>row.event===name),'Missing event '+name);
+    assert.match(JSON.stringify(data),/第 64 页/);
+    assert.doesNotMatch(JSON.stringify(data),/smoke-only-secret|再检查顺序|base64|https:/);
+    assert.equal(await inRecords("document.documentElement.scrollWidth<=innerWidth"),true);
+    await demo(second,'data-center');
     assert.equal(reads,6);assert.equal(requests,6);assert.equal(reviews,1);
   }
   verify().then(()=>app.exit(0),error=>{console.error(error);app.exit(1);});

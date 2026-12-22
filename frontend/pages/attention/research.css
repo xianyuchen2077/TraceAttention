@@ -1,0 +1,45 @@
+#research-page { font-size: 14px; }
+#research-page h2 { margin: 0; font-size: 16px; }
+#research-page .intro { font-size: 13px; }
+#research-page button, #research-page select, #test-id {
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  min-height: 34px;
+  background: var(--surface);
+  font-size: 13px;
+}
+#research-page button:hover:enabled { border-color: var(--ink); }
+#research-page button:enabled:active { background: var(--lemon); }
+#research-controls { margin-bottom: 8px; padding: 14px 16px; }
+.test-line { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.test-line strong { font-size: 17px; }
+#test-setup p { margin: 8px 0; }
+#research-page .summary-choice { display: flex; align-items: baseline; gap: 6px; font-size: 13px; }
+#research-controls .test-line:last-child { margin-top: 12px; }
+#test-status { font-size: 13px; }
+#test-id-label { display: flex; gap: 8px; align-items: center; flex: 1; font-size: 13px; }
+#test-id { flex: 1; width: 125px; min-width: 88px; }
+#research-page #test-toggle { color: var(--surface); background: var(--ink); font-weight: 650; padding-inline: 16px; }
+#research-page #test-toggle:enabled:hover { color: var(--lemon); }
+#test-notice { min-height: 21px; font-weight: 600; margin: 5px 0; }
+#test-notice[data-error] { color: #992f28; }
+.filters { margin: 10px 0; }
+#test-scope { flex: 1; min-width: 132px; max-width: 100%; }
+.exports { justify-content: flex-start; }
+#research-page #test-sqlite:enabled { background: var(--lemon); border-color: var(--ink); font-weight: 600; }
+#test-empty { margin-top: 14px; }
+#test-table { margin-top: 12px; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+#test-table th, #test-table td { padding: 9px 5px; text-align: left; vertical-align: top; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+#test-table th { font-weight: 650; background: var(--surface); }
+#test-table th:first-child { width: 29%; }
+#test-table th:nth-child(2) { width: 23%; }
+#test-table small { display: block; color: var(--muted); font-size: 12px; }
+#test-pages { margin-top: 14px; }
+@media (max-width: 580px) {
+  #workspace-nav { overflow-x: auto; }
+  #workspace-nav button { padding: 6px; gap: 4px; }
+}
+@media (max-width: 430px) {
+  #workspace-nav svg { display: none; }
+}

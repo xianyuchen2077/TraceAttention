@@ -9,7 +9,7 @@
     '<h2>'+label+'</h2><ul>'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>' : '';
   const rhythm = row => row.rhythm?.length ? '<h2>我的节奏</h2>'+RhythmChart.chart(row.rhythm) : '';
   const reviewLink=row=>Number.isSafeInteger(row.started) && row.started>0?
-    '<button hidden class="round-review" type="button" data-study-id="'+row.started+'">查看本轮学习复盘 ›</button>':'';
+    '<button hidden class="round-review" type="button" data-study-id="'+row.started+'">查看本轮注意力回顾 ›</button>':'';
   // Check IDs only. A saved task may have no journal, or its file may have been removed.
   async function showAvailableLinks(){
     const links=area.querySelectorAll('[data-study-id]');

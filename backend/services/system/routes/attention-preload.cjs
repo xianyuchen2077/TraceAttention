@@ -8,6 +8,9 @@ const subscribe = name => fn => {
   return () => ipcRenderer.removeListener('traceattention:' + name, handler);
 };
 contextBridge.exposeInMainWorld('traceattention', {
+  researchState:invoke('researchState'),
+  onResearchState:subscribe('researchState'),
+  researchEvent:(id,data)=>ipcRenderer.send('traceattention:researchEvent',id,data),
   scalePanel: percent=>ipcRenderer.invoke('traceattention:scalePanel',percent),
   onPanelScaleChanged:subscribe('panelScaleChanged'),
   publishStatus: ({state, reminder, reminderReason, reaction, trail}) => ipcRenderer.invoke('traceattention:publishStatus', {state, reminder, reminderReason, reaction, trail}),

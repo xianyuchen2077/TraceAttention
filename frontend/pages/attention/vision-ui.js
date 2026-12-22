@@ -1,6 +1,6 @@
 'use strict';
 
-function createAttentionVision(bridge, {clock = Date.now, changed, result, remind, giveMoreTime=()=>false}) {
+function createAttentionVision(bridge, {clock = Date.now, changed, result, remind, giveMoreTime=()=>false, lifecycle=()=>{}}) {
   if (!['visionStatus','visionStart','visionConfigure','visionStop','visionClear','visionAnalyze'].every(key => typeof bridge?.[key] === 'function')) return null;
   const form = typeof module === 'object' ? require('./vision-settings.js') : VisionSettings;
   const failures = {
@@ -33,6 +33,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
     finally {if(ticket===generation){busy=false;changed();}if(refreshQueued && !busy)void refreshConfig();}
   }
   function reset() {
+    if(active)lifecycle('vision_stop');
     multiFrame=false;stepIndex=0;lastScene='';lastObservation=0;
     memoryId=null;intervalSeconds=form.intervals[0];step='';memoryError=false;
     generation++; active=false;busy=false;flight=null;next=0;streak=0;connectionProblem=false;message='';
@@ -133,7 +134,8 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
         step=task.step;memoryError=false;
         denied=false;connectionProblem=false;active=true;display=value.display || display;
         next=clock()+intervalSeconds*1000;streak=0;
-        message=(memoryId?'学习记忆已开启':'单步分析已开启')+' · 收起约 '+form.periodLabel(intervalSeconds)+'后首次分析';
+        lifecycle('vision_start',{interval:intervalSeconds,multiFrame});
+        message=(memoryId?'注意力回顾已开启':'单步分析已开启')+' · 收起约 '+form.periodLabel(intervalSeconds)+'后首次分析';
       }else if(value.status==='config_changed')await conflict(current);
       else if(value.status==='display_changed'){
         display=value.display;displayId=value.displayId;message='主猫所在的显示器已更改，请重新确认截图范围。';
@@ -161,7 +163,8 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
         verification='ok';
         const scene=Object.hasOwn(trends,value.scene)?value.scene:value.assessment;
         message='服务已响应 · '+(trends[scene] || labels[scene]);
-        result(value.assessment,scene,observedAt);
+        if(memoryId && value.summary)result(value.assessment,scene,observedAt,value.summary);
+        else result(value.assessment,scene,observedAt);
         const threshold=scene==='off_task'?2:scene==='loop'?1:0;
         // Allow normal timer drift, but never count across a missed sample.
         if(lastScene!==scene || observedAt<=lastObservation || observedAt-lastObservation>period+30000)streak=0;
@@ -174,7 +177,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
         }
         if(memoryId){
           memoryError=value.memory!=='saved';
-          message+=memoryError?' · 本次未能写入，请检查磁盘和目录权限。':' · 已记入学习记忆'+(value.summary?' · '+value.summary:'（仅分类）');
+          message+=memoryError?' · 本次未能写入，请检查磁盘和目录权限。':' · 已记入注意力回顾'+(value.summary?' · '+value.summary:'（仅分类）');
         }
       }else if(value.status==='throttled'){
         // IPC jitter can put the host a few milliseconds behind the renderer.

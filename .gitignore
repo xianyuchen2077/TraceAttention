@@ -75,3 +75,14 @@ review-[0-9]*.md
 *.asar.unpacked/
 /ci-artifacts/
 /.work/
+
+# 本机用户测试数据及其导出文件
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+traceattention-*.csv
+study-memory/
+research-data/

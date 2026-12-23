@@ -2,6 +2,8 @@ name: Desktop CI
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*.*.*']
   pull_request:
   workflow_dispatch:
 
@@ -22,6 +24,7 @@ jobs:
       npm_config_registry: https://registry.npmjs.org/
       npm_config_replace_registry_host: registry.npmmirror.com
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      PACKAGE_ZIP: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,7 +68,8 @@ jobs:
           test -f "$bundle/Contents/Resources/app.asar"
           icon=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist")
           cmp frontend/pages/attention-pet/icon.icns "$bundle/Contents/Resources/${icon%.icns}.icns"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          node scripts/verify-release.cjs "$bundle/Contents/Resources/app.asar"
+          if [[ "$PACKAGE_ZIP" == 'true' ]]; then
             lipo "$bundle/Contents/MacOS/$executable" -verify_arch arm64
             mkdir -p ci-artifacts
             ditto -c -k --keepParent "$bundle" ci-artifacts/TraceAttention-macOS.zip
@@ -87,13 +91,15 @@ jobs:
             if ($stream.ReadByte() -ne 0x4D -or $stream.ReadByte() -ne 0x5A) { throw 'Invalid Windows executable' }
           } finally { $stream.Dispose() }
           if (!(Test-Path "$bundle/resources/app.asar" -PathType Leaf)) { throw 'Missing application archive' }
-          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+          node scripts/verify-release.cjs "$bundle/resources/app.asar"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:PACKAGE_ZIP -eq 'true') {
             New-Item -ItemType Directory -Path ci-artifacts -Force | Out-Null
             Compress-Archive -Path $bundle -DestinationPath ci-artifacts/TraceAttention-win-x64.zip
           }
 
       - name: Upload verified release candidate
-        if: github.event_name == 'workflow_dispatch'
+        if: env.PACKAGE_ZIP == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: TraceAttention-${{ matrix.os }}
@@ -101,3 +107,29 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  release:
+    name: Publish verified desktop packages
+    needs: desktop
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: TraceAttention-*
+          merge-multiple: true
+          path: packages
+      - name: Publish both platforms together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd packages
+          files=(TraceAttention-win-x64.zip TraceAttention-macOS.zip)
+          for file in "${files[@]}"; do unzip -tq "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-from-tag \
+            --title "TraceAttention ${GITHUB_REF_NAME#v}" "${files[@]}" SHA256SUMS.txt

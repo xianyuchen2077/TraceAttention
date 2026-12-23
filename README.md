@@ -4,20 +4,24 @@ TraceAttention 是一只悬浮在 Windows 或 macOS 桌面上的黑猫。单击�
 
 <img src="frontend/pages/attention-pet/icon.png" width="96" alt="TraceAttention 黑猫应用图标">
 
-**当前分支 · Windows 预览版 2.5.5-p4.6**　[复习操作指南](docs/guide/README.md) · [验收记录](docs/testing/README.md) · [模拟注意力回顾](docs/examples/study-1797400800000.md) · [模拟复盘](docs/examples/review-1797400800000.md)
-
-源码沿用基础版号 2.5.5，支持四家 API 预设、自定义接口、默认每 10 秒采样一次的屏幕分析、Markdown 读档和统一复盘。随附本地运行包时，双击 **dist/preview/启动初测.cmd** 可直接打开任务卡。纯源码版本请按[源码运行说明](#从源码运行)启动。
+**TraceAttention 2.6.0 · Windows x64 / macOS Apple 芯片**　[复习操作指南](docs/guide/README.md) · [验收记录](docs/testing/README.md) · [模拟注意力回顾](docs/examples/study-1797400800000.md) · [模拟复盘](docs/examples/review-1797400800000.md)
 
 ## 下载与安装
 
-下方链接指向已发布的稳定版。预览功能以本分支源码及对应版本的运行包为准。
+[最新发布说明](https://github.com/xianyuchen2077/TraceAttention/releases/latest) · [安装包 SHA-256 校验值](https://github.com/xianyuchen2077/TraceAttention/releases/latest/download/SHA256SUMS.txt) · [下载 main 源码](https://github.com/xianyuchen2077/TraceAttention/archive/refs/heads/main.zip)
 
-按平台选择安装包，下载后解压一次即可。版本说明见 [最新稳定版](https://github.com/xianyuchen2077/TraceAttention/releases/latest)。
+直接使用请选择下方对应平台的 ZIP。两个链接始终指向最新正式版，已包含运行环境。开发者可下载 main 源码，按[源码运行说明](#从源码运行)安装依赖。源码可能包含尚未发布的改动。
 
 | 平台 | 下载稳定版 | 安装与启动 |
 | --- | --- | --- |
 | macOS（Apple 芯片，arm64） | [TraceAttention-macOS.zip](https://github.com/xianyuchen2077/TraceAttention/releases/latest/download/TraceAttention-macOS.zip) | 解压后，把 `TraceAttention.app` 拖到「应用程序」，双击打开。 |
 | Windows x64 | [TraceAttention-win-x64.zip](https://github.com/xianyuchen2077/TraceAttention/releases/latest/download/TraceAttention-win-x64.zip) | 右键压缩包，选择「全部解压」。保留完整的 `win-unpacked` 文件夹，双击其中的 `TraceAttention.exe`。 |
+
+## 2.6.0 新功能
+
+- **AI 辅助计划**　描述任务和可用时间，AI 生成目标、步骤和完成标准。编辑并确认后再开始。
+- **统一 API 设置**　在「更多设置 → API 设置」选择服务商。系统加密可用时，配置会加密保存在本机，重启后自动载入。首次升级请配置一次。屏幕分析每轮都需要另行同意。
+- **注意力回顾**　支持 Markdown 读档、自动整理收获与后续方案、AI 判断环形图和提醒来源柱状图。检查回应默认加入本轮回顾，可单次取消。
 
 ## 打开桌宠
 
@@ -111,14 +115,14 @@ TraceAttention 是一只悬浮在 Windows 或 macOS 桌面上的黑猫。单击�
 
 ## 从源码运行
 
-桌面构建已包含运行环境。准备 Node.js 22 和 npm，获取所需版本的源码后，在包含 `package.json` 的目录执行以下命令。
+准备 Node.js 22 和 npm，获取所需版本的源码后，在包含 `package.json` 的目录执行以下命令。
 
 ```sh
 npm ci
 npm start
 ```
 
-安装项目依赖后，根目录的 Windows 启动脚本会优先运行本地源码。若要继续使用原来的预览档案，请双击 dist/preview/启动初测.cmd。
+安装项目依赖后，根目录的 Windows 启动脚本会优先运行本地源码。如果本机另有旧预览包，原预览档案仍需使用该包的启动脚本打开。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -131,6 +135,10 @@ npm start
 | `npm run build:mac` | 为当前 Mac 架构构建 Electron 应用。Apple 芯片产物位于 `dist/mac-arm64/TraceAttention.app`，Intel 产物位于 `dist/mac/TraceAttention.app`。 |
 | `npm run start:mac` | 打开本机已构建的 TraceAttention 应用。 |
 | `npm run records` | 直接打开任务记录。桌宠运行时会复用同一窗口。Windows 源码目录也提供 `TraceAttention-Records.cmd`。 |
+
+## 发布桌面版
+
+维护者发布前同步更新 `package.json`、`package-lock.json`、`plugins/traceattention/plugin.json` 和本页版本说明。在通过测试的提交上创建与版本号匹配的带说明标签（例如 `v2.6.0`），将更新说明写入标签并推送。Desktop CI 会检查两个平台的程序版本和关键文件，通过后自动发布两个 ZIP 和校验文件。普通分支推送只做验证，手动运行工作流可单独生成候选包。
 
 ## 源码目录
 

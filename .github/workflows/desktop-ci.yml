@@ -131,5 +131,13 @@ jobs:
           files=(TraceAttention-win-x64.zip TraceAttention-macOS.zip)
           for file in "${files[@]}"; do unzip -tq "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-from-tag \
+          # This job has the build artifacts only. Read the tag through the GitHub API.
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$GITHUB_REF_NAME")
+          oid=$(jq -r '.object.sha' <<< "$ref")
+          notes=(--generate-notes)
+          if [[ $(jq -r '.object.type' <<< "$ref") == tag ]]; then
+            gh api "repos/$GH_REPO/git/tags/$oid" --jq '.message' > release-notes.md
+            if grep -q '[^[:space:]]' release-notes.md; then notes=(--notes-file release-notes.md); fi
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${notes[@]}" \
             --title "TraceAttention ${GITHUB_REF_NAME#v}" "${files[@]}" SHA256SUMS.txt

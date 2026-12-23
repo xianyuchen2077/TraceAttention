@@ -15,12 +15,17 @@ const StudyMemoryReader=(()=>{
   function workspace(){
     try{return AttentionSession.read(localStorage);}catch{return {};}
   }
-  function roundContext(id){
+  function roundContext(doc){
+    const id=doc.started;
     const {reports=[],anchor,backup,active}=workspace();
     const row=reports.find(item=>item?.started===id) ||
       [anchor,backup].find(item=>item?.started===id && item.started!==active?.started);
+    const round=el('round'),chartBox=document.getElementById('review-chart');
+    chartBox.replaceChildren();
+    // A classification-only journal can still be charted when there is no AI draft.
+    (doc.review?chartBox:round).innerHTML=ReviewChart.render(doc,row);
     if(!row)return;
-    const round=el('round'),plan=node('details','');
+    const plan=node('details','');
     const remaining=row.remaining || [row.step,...(row.queue || [])].filter(Boolean);
     const groups=[['已完成',row.completed],['跳过',row.skipped],['待做',remaining]];
     plan.append(node('summary',groups.map(([title,list])=>title+' '+(list?.length || 0)).join('  ·  ')));
@@ -46,7 +51,7 @@ const StudyMemoryReader=(()=>{
     if(doc.status!=='ok')throw Error('Read failed');
     const {entries,goal,started}=doc;
     displayed=String(started);
-    roundContext(started);
+    roundContext(doc);
     StudyReview.show(doc);
     status.textContent='study-'+started+'.md · '+(doc.truncated?'最近 ':'共 ')+entries.length+' 条'+
       (doc.truncated?'，完整内容请打开文件夹查看。':'');

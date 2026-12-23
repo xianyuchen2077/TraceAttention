@@ -95,7 +95,7 @@ async function showStudyHint(){
       if(screen==='end' && doc.review){
         const review=doc.savedReview && !doc.savedReview.stale?doc.savedReview:doc.review;
         box.textContent='本轮概览 · '+review.overview+(review.question?'\n成果与收获 · '+review.question:'')+
-          '\n在「任务记录 → 注意力回顾」查看复盘和下次行动方案。';
+          '\n在「更多设置 → 注意力回顾」查看复盘和下次行动方案。';
       }else box.textContent='最近的任务线索 · '+entry.at.slice(11,19)+' · '+entry.summary;
     }
   }catch{ /* The task itself stays available when the Markdown file is missing. */ }
@@ -113,10 +113,10 @@ function rhythmPage(){
   const active=vision.state().active;
   const head='<div class="rhythm-head"><h1>我的节奏</h1>'+button('work-current','‹ 当前一步')+'</div>';
   if(!nodes.length)return head+'<p>第一次画面判断是起点。之后，只有 AI 的判断变化时才会出现新节点。</p>'+
-    (active?'<p class="muted">收起任务卡和任务记录后，等待首次分析。</p>':button('vision-open','屏幕分析'));
+    (active?'<p class="muted">收起任务卡和更多设置后，等待首次分析。</p>':button('vision-open','屏幕分析'));
   return head+RhythmChart.hint(nodes,saved.reports)+RhythmChart.chart(nodes,true)+
     '<small>标记可选，随返回点或回顾保存在本机。'+
-    (active?'收起任务卡和任务记录后继续分析。':'屏幕分析已停止。')+'</small>';
+    (active?'收起任务卡和更多设置后继续分析。':'屏幕分析已停止。')+'</small>';
 }
 function visionPage(){
   const state=vision.state();
@@ -125,26 +125,16 @@ function visionPage(){
   return mini('屏幕分析',
     (state.configured?'<p class="note" role="status">'+E(VisionSettings.verificationText(state.verification))+'</p>':'')+
     '<p>定时发送主猫所在屏幕的整屏截图、目标和当前步骤。并排窗口也会入图。打开任务卡或记录窗时暂停。</p>'+
-    '<details><summary>提醒规则与文件保存</summary><p>连续两次可能无关或出现反复尝试时会核对。相似的历史标记可能让小猫多等一次。节点随返回点或回顾保存在本机。开启注意力回顾后，核对和推进步骤时暂停，回到执行并收起窗口后继续。休息、结束、修改目标、锁屏或退出会停止分析。</p><p>注意力回顾含时间、目标、步骤、判断和摘要。在「任务记录 → 注意力回顾」读档，跳过回顾仍保留文件。截图只在内存暂存。</p></details>'+
+    '<details><summary>提醒规则与文件保存</summary><p>连续两次可能无关或出现反复尝试时会核对。相似的历史标记可能让小猫多等一次。节点随返回点或回顾保存在本机。开启注意力回顾后，核对和推进步骤时暂停，回到执行并收起窗口后继续。休息、结束、修改目标、锁屏或退出会停止分析。</p><p>注意力回顾含时间、目标、步骤、判断和摘要。在「更多设置 → 注意力回顾」读档，跳过回顾仍保留文件。截图只在内存暂存。</p></details>'+
     '<fieldset class="vision-fields"'+(state.busy?' disabled':'')+'>'+
-    (state.configured?'<details><summary>编辑连接与密钥</summary>':'')+
-    '<label>API 服务商<select id="vision-provider">'+VisionSettings.providerOptions(state)+'</select></label>'+
-    ('<label>HTTPS 服务地址<input id="vision-endpoint" type="url" aria-describedby="vision-destination" autocomplete="off" spellcheck="false" value="'+E(state.endpoint)+'"></label>')+
-    '<label>协议<select id="vision-protocol"><option value="">请选择</option>'+
-    ['anthropic','openai'].map((p,i)=>'<option value="'+p+'" '+(state.protocol===p?'selected':'')+'>'+['Anthropic Messages','OpenAI Chat Completions'][i]+'</option>').join('')+'</select></label>'+
-    '<small id="vision-destination">'+E(VisionSettings.addressHint(state.endpoint,state.protocol))+'</small>'+
-    ('<label>视觉模型 ID<input id="vision-model" placeholder="服务商当前提供的完整 ID" autocomplete="off" spellcheck="false" value="'+E(state.model)+'"></label>')+
-    '<label>API 密钥<input type="password" id="vision-key" autocomplete="off" spellcheck="false" placeholder="'+(state.configured?'同一地址和协议可留空沿用':'输入密钥')+'"></label>'+
-    '<small>连接配置仅在本次应用运行期间有效。更换地址或协议须重新输入密钥。</small>'+
-    buttons(button('vision-configure','应用配置'),state.configured?button('vision-clear','清除配置与密钥'):'')+
-    (state.configured?'</details><p>接收方：<strong>'+E(receiver)+'</strong><br>截图范围：'+E(state.display || '主猫开启时所在的显示器')+'</p>'+
+    (state.configured?'<p>接收方：<strong>'+E(receiver)+'</strong><br>模型：'+E(state.model)+'<br>截图范围：'+E(state.display || '主猫开启时所在的显示器')+'</p>'+
       '<label class="vision-period">分析间隔<select id="vision-period">'+VisionSettings.intervals.map(n=>'<option value="'+n+'">每 '+VisionSettings.periodLabel(n)+'</option>').join('')+'</select></label>'+
       '<label class="check"><input id="vision-multi" type="checkbox">比较连续画面（10 秒或 1 分钟）</label>'+
       '<small>同一步骤会重发最多 3 张旧图，可能增加费用。换步后不复用。</small>'+
       '<label class="check"><input id="vision-memory" type="checkbox" checked>本轮持续保存注意力回顾</label>'+
       '<small>摘要存为本地明文 Markdown。配置 API 后打开新复盘，会自动发送最多 20 条摘要及编号，可能产生费用。关闭保存后只分析当前一步。测试日志由数据中心单独控制。</small>'+
       '<label class="check vision-scope"><input id="vision-consent" type="checkbox"><span id="vision-scope">同意本轮每 10 秒发送 1 张整屏截图和任务文字，在本机保存注意力回顾</span></label>'+
-      button('vision-start','开始分析并收起',true):'')+
+      button('vision-start','开始分析并收起',true):button('open-api','前往 API 设置'))+
     '</fieldset>'+(state.denied && bridge.openRecordingSettings?button('vision-recording-settings','打开录屏设置'):'')+buttons(button('work-current','返回'))+'<p role="status">'+E(state.message)+'</p>');
 
 }
@@ -343,7 +333,7 @@ function mini(title, body, kicker='') {
   return (kicker ? '<small class="kicker">'+E(kicker)+'</small>' : '')+'<h1>'+E(title)+'</h1>'+body;
 }
 const buttons=(...children)=>'<div class="actions">'+children.join('')+'</div>';
-const keepResponse='<label class="check"><input type="checkbox" id="keep-check">把这次回应加入本轮回顾</label>';
+const keepResponse='<label class="check"><input type="checkbox" id="keep-check" checked>把这次回应加入本轮回顾</label>';
 function toggleCustomCheck(open){
   const keep=document.getElementById('keep-check')?.checked;
   goto(open?'custom-check':'check');
@@ -403,7 +393,7 @@ function render() {
       '<label>选个任务<select id="quick-task"><option value="">从模板开始…</option>'+
       [ ['最近任务 · 复用为新一轮',M.recentTasks(saved)], ['常用任务',M.starters] ].map(([name,tasks],group)=>
         tasks.length?`<optgroup label="${name}">${tasks.map((t,i)=>`<option value="${group}-${i}" data-goal="${E(t.goal)}">${E(t.goal)}${group?'':' · '+M.modes[t.mode].name+' · '+E(t.step)}</option>`).join('')}</optgroup>`:'').join('')+'</select></label>'+
-      field('raw','或写下任务，每行一件','',true)+buttons(button('plan','下一步',!active && !paused))+
+      field('raw','或写下任务，每行一件','',true)+buttons(button('plan','下一步',!active && !paused),assistButton())+
       '<details><summary>第一次使用？</summary><p>选一个任务即可开始。小猫提醒时，点击它就能找回眼前这一步。当前任务和最近使用的步骤保存在本机。</p></details>');
     void showReviewPlan();
   } else if (screen === 'reports') {
@@ -414,13 +404,18 @@ function render() {
   } else if (screen==='mode') {
     view.innerHTML=mini('这次要怎样工作？',Object.entries(M.modes).map(([key,m])=>`<button class="mode" data-mode="${key}" aria-pressed="${draft.mode===key}">${m.name}<small>${E(m.note)}</small></button>`).join(''));
   } else if (screen==='goal') {
-    view.innerHTML=mini('这次想做到什么？',field('goal','本轮目标',draft.goal)+buttons(button('choose-step','下一步',true),button('choose-mode','‹ 换模式')),M.modes[draft.mode].name);
+    view.innerHTML=mini('这次想做到什么？',field('goal','本轮目标',draft.goal)+buttons(button('choose-step','下一步',true),assistButton(),button('choose-mode','‹ 换模式')),M.modes[draft.mode].name);
+  } else if(screen==='assist-plan'){
+    view.innerHTML=mini('AI辅助设计',
+      '<label>描述任务、时间和要求<textarea id="plan-description" maxlength="2000" placeholder="例如，45 分钟复习自动控制第 15 讲，并完成作业第二题。">'+E(assistantPlan.text)+'</textarea></label>'+
+      buttons(button('generate-plan','生成计划',true),button('cancel-plan','返回'))+
+      '<small role="status" id="plan-status">只发送上方文字，生成后可编辑。</small>');
   } else if (screen==='plan') {
-    view.innerHTML=mini('从哪一小步开始？',field('step',M.modes[draft.mode].step,draft.step)+'<details><summary>安排后续步骤</summary>'+field('queue','每行一步，之后可调整',(draft.queue||[]).join('\n'),true)+'</details><details><summary>添加成功线索</summary>'+field('success','怎样算完成？',draft.success)+'</details>'+buttons(button(session?'start':'setup',session?'应用修改':'下一步',true),button('choose-goal','‹ 返回')));
+    view.innerHTML=planEditor();
   } else if(screen==='setup') {
     const {enabled,sustained,minutes}=draft.detection ?? {enabled:true,sustained:true,minutes:0};
     view.innerHTML=mini('准备开始',`<p class="note setup-preview"><strong>${E(draft.goal)}</strong><span>第一步 · ${E(draft.step)}${draft.queue?.length?'（共 '+(1+draft.queue.length)+' 步）':''}</span></p>`+
-      buttons(button('start','开始执行',true),button('return-plan','编辑步骤'),button('home','重选任务'))+
+      buttons(button('start','开始执行',true),button('return-plan','编辑步骤'),assistButton(),button('home','重选任务'))+
       '<details><summary>查看完整计划</summary>'+stepList([draft.step,...(draft.queue || [])])+'</details>'+
       '<details><summary>检测与提醒 · <span id="setup-status">'+setupStatus(enabled,sustained)+'</span></summary>'+
       '<label class="check"><input id="enable-sampling" type="checkbox"'+(enabled?' checked':'')+'>授权读取前台应用及窗口标题</label>'+scheduleControls(minutes,sustained)+
@@ -438,7 +433,6 @@ function render() {
       view.innerHTML=rhythmPage();
     } else if(workPage==='vision' && vision){
       view.innerHTML=visionPage();
-      VisionSettings.setProvider('vision',VisionSettings.providerId(vision.state()),false);
     } else if(workPage==='menu'){
       view.innerHTML=workMenu(session.mode);
     } else if(workPage==='branches'){
@@ -571,7 +565,63 @@ async function poll() {
     if (epoch===ticket) {sampling=false; statusText='采样暂不可用';render();}
   } finally {pending=false;renderSamples();refreshSummary();syncPet();}
 }
+let assistantPlan=null;
+const assistButton=()=>button('assist-plan','AI辅助设计');
+const configFailures=['unconfigured','auth_error','invalid_config','model_not_found','endpoint_not_found'];
+async function showApi(){
+  if(!bridge?.openApi || (await bridge.openApi())?.status!=='ok')throw Error('请打开「更多设置 → API 设置」配置服务。');
+}
+async function designPlan(){
+  const editor=document.getElementById('plan-description');
+  const submit=view.querySelector('[data-action="generate-plan"]');
+  const message=document.getElementById('plan-status');
+  if(!editor || submit.disabled)return;
+  const description=editor.value.trim();
+  if(!description || description.length>2000){
+    message.textContent='请用 1 至 2000 个字符描述任务。';editor.focus();return;
+  }
+  const ticket=epoch;
+  submit.disabled=editor.readOnly=true;
+  message.textContent='正在设计计划…';
+  try{
+    const config=await bridge.visionStatus();
+    if(ticket!==epoch)return;
+    const result=config.configured?await bridge.generatePlan({description,expectedRevision:config.revision}):{status:'unconfigured'};
+    if(ticket!==epoch)return;
+    if(configFailures.includes(result.status)){
+      message.textContent='请在 API 设置中核对配置，再回来生成计划。';
+      await showApi();return;
+    }
+    if(result.status!=='ok'){
+      message.textContent=({invalid_input:'描述包含敏感内容或过长，请修改。',invalid_response:'返回格式不符合要求，请重试。',
+        config_changed:'配置已更改，请确认后重试。',busy:'还有一项 AI 请求正在处理，请稍后重试。',
+        rate_limited:'请求频率或额度受限，请稍后重试。'})[result.status] || '暂时无法生成，描述已保留，请稍后重试。';
+      return;
+    }
+    const base=assistantPlan.from==='inbox'?{items:[]}:draft;
+    draft={...base,...result.draft,generated:true};
+    assistantPlan=null;
+    goto('plan');
+  }catch{
+    if(ticket===epoch)message.textContent='连接不可用，请检查「更多设置 → API 设置」。';
+  }finally{
+    if(ticket===epoch)submit.disabled=editor.readOnly=false;
+  }
+}
+function planEditor(){
+  const generated=draft.generated;
+  const mode='<label>工作模式<select id="plan-mode">'+Object.entries(M.modes).map(([k,m])=>
+    '<option value="'+k+'"'+(k===draft.mode?' selected':'')+'>'+E(m.name)+'</option>').join('')+'</select></label>';
+  const open=generated?' open':'';
+  return mini(generated?'核对并修改计划':'从哪一小步开始？',
+    (generated?mode+field('goal','本轮目标',draft.goal):'')+
+    field('step',generated?'第一步':M.modes[draft.mode].step,draft.step)+
+    '<details'+open+'><summary>安排后续步骤</summary>'+field('queue','每行一步，之后可调整',(draft.queue||[]).join('\n'),true)+'</details>'+
+    '<details'+open+'><summary>添加成功线索</summary>'+field('success','怎样算完成？',draft.success)+'</details>'+
+    buttons(button(session?'start':'setup',session?'应用修改':'下一步',true),assistButton(),button('choose-goal','‹ 返回')),generated?'AI 计划草稿':'');
+}
 function capturePlan() {
+  if(document.getElementById("plan-mode")) draft.mode=val("plan-mode");
   if(document.getElementById('queue')) draft.queue=val('queue').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
   for(const key of ['goal','step','success']) if(document.getElementById(key)) draft[key]=val(key);
 }
@@ -589,26 +639,11 @@ document.addEventListener('input',event=>{
     notice.textContent='';
     return;
   }
-  if(screen!=='work' || workPage!=='vision' || !['vision-endpoint','vision-protocol','vision-model','vision-key'].includes(event.target.id))return;
-  if(event.target.id==='vision-endpoint' || event.target.id==='vision-protocol')document.getElementById('vision-key').value='';
-  const hint=document.getElementById('vision-destination');
-  if(hint)hint.textContent=VisionSettings.addressHint(val('vision-endpoint').trim(),val('vision-protocol'));
-  const consent=document.getElementById('vision-consent');
-  if(consent)consent.checked=false;
 });
 document.addEventListener('change',event=>{
   if(screen==='setup' && ['enable-sampling','sustained'].includes(event.target.id)){
     const {enabled,sustained}=setupChoice();
     document.getElementById('setup-status').textContent=setupStatus(enabled,sustained);
-    return;
-  }
-  if(screen==='work' && workPage==='vision' && event.target.id==='vision-provider'){
-    VisionSettings.setProvider('vision',event.target.value,true);
-    const consent=document.getElementById('vision-consent');
-    if(consent)consent.checked=false;
-    const key=document.getElementById('vision-key');
-    key.placeholder=VisionSettings.needsKey(val('vision-endpoint'),val('vision-protocol'),vision.state())?'输入密钥':'同一地址和协议可留空沿用';
-    notice.textContent='请核对服务地址和模型，再应用配置。';
     return;
   }
   if(workPage==='vision' && event.target.id==='vision-consent'){
@@ -699,6 +734,27 @@ document.addEventListener('click',async event=>{
       requestAnchor(Number(target.dataset.action.slice(5)));return;
     }
     switch(target.dataset.action) {
+      case 'assist-plan':{
+        const inbox=screen==='inbox';
+        if(screen==='setup')draft.detection=setupChoice();
+        else if(!inbox)capturePlan();
+        const text=inbox?val('raw'):[draft.goal,draft.step,...(draft.queue||[]),draft.success].filter(Boolean).join('\n');
+        assistantPlan={from:screen,text};
+        goto('assist-plan');
+        const ticket=epoch;
+        document.getElementById('plan-description')?.focus();
+        if(bridge?.visionStatus && !(await bridge.visionStatus()).configured && ticket===epoch)await showApi();
+        break;
+      }
+      case 'cancel-plan':{
+        const {from}=assistantPlan;
+        const text=val('plan-description');
+        assistantPlan=null;
+        goto(from);
+        if(from==='inbox')document.getElementById('raw').value=text;
+        break;
+      }
+      case 'generate-plan':await designPlan();break;
       case 'home':goto('inbox');break;
       case 'reports':if(bridge?.openRecords)await bridge.openRecords();else goto('reports');break;
       case 'dismiss-review':
@@ -788,25 +844,17 @@ document.addEventListener('click',async event=>{
         break;
       }
       case 'vision-open':
-        if(screen==='work' && vision){workPage='vision';render();await vision.load();}
+        if(screen==='work' && vision){
+          workPage='vision';render();await vision.load();
+          if(screen==='work' && workPage==='vision' && (!vision.state().configured || configFailures.includes(vision.state().verification)))await showApi();
+        }
         break;
       case 'vision-stop':
-        vision?.stop();render();notice.textContent='屏幕分析已停止。已保存的注意力回顾可在任务记录中查看。';break;
-      case 'vision-configure':{
-        if(screen!=='work' || workPage!=='vision' || !vision || vision.state().busy)break;
-        const key=val('vision-key'), model=val('vision-model').trim(), endpoint=val('vision-endpoint').trim(), protocol=val('vision-protocol');
-        const result=VisionSettings.validate(endpoint,protocol,model,key,vision.state());
-        if(result.error){notice.textContent=result.error;break;}
-        document.getElementById('vision-key').value='';
-        await vision.configure(result.input);break;
-      }
-      case 'vision-clear':
-        if(workPage==='vision' && vision && !vision.state().busy)await vision.clear();
-        break;
+        vision?.stop();render();notice.textContent='屏幕分析已停止。已保存的注意力回顾可在更多设置中查看。';break;
+      case 'open-api': await showApi();break;
       case 'vision-start':{
         if(screen!=='work' || workPage!=='vision' || !vision || vision.state().busy)break;
-        if(!vision.state().configured){notice.textContent='请先应用连接配置。';break;}
-        if(val('vision-key') || val('vision-model').trim()!==vision.state().model || resolveVisionEndpoint(val('vision-endpoint').trim(),val('vision-protocol')).endpoint!==vision.state().endpoint || val('vision-protocol')!==vision.state().protocol){notice.textContent='请先应用修改后的配置。';break;}
+        if(!vision.state().configured){await showApi();break;}
         if(!document.getElementById('vision-consent')?.checked){document.getElementById('vision-consent')?.focus?.();notice.textContent='请确认本轮截图的发送范围。';break;}
         await vision.start(session,true,{memory:Boolean(document.getElementById('vision-memory')?.checked),
           multiFrame:Boolean(document.getElementById('vision-multi')?.checked),intervalSeconds:Number(val('vision-period'))});

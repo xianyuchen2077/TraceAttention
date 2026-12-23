@@ -1,4 +1,5 @@
 'use strict';
+const {createApiConfig}=require('./api-config.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -148,6 +149,8 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     canCapture: () => !quitting && !panel.isVisible() && !windows.records?.isVisible() &&
       Date.now() - privateWindowHiddenAt >= 750
   });
+  const credentials=createApiConfig(app.getPath('userData'),electron.safeStorage);
+  credentials.restore(vision.configure);
   function protectWindow(win) {
     const hidden = () => { privateWindowHiddenAt = Date.now(); };
     win.on('show', () => vision.cancelFrame());
@@ -262,10 +265,10 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   ]).popup({ window: pet }));
   function wantsRecords(args = []) { return args.includes('--records') || args.includes('--study-demo'); }
   let recordsLoad;
-  async function openRecords() {
+  async function openRecords(tab) {
     let win = windows.records;
     if (!win) {
-      win = create('records', {title:'任务记录 · TraceAttention',width:700,height:600});
+      win = create('records', {title:'更多设置 · TraceAttention',width:700,height:600});
       protectWindow(win);
       recordsLoad = win.loadFile(files.records);
     }
@@ -275,7 +278,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
       return {status:'unavailable'};
     }
     if (windows.records !== win || win.isDestroyed?.()) return {status:'unavailable'};
-    if (win.webContents.mainFrame.url === pathToFileURL(files.records).href) win.webContents.send('traceattention:showRecords');
+    if (win.webContents.mainFrame.url === pathToFileURL(files.records).href) win.webContents.send('traceattention:showRecords',...(tab==='api'?['api']:[]));
     if (win.isMinimized?.()) win.restore();
     win.show();
     win.focus();
@@ -318,7 +321,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     try{return await vision.review(input);}catch{return {status:'unavailable'};}
   });
   function visionStatus() {
-    const state = vision.status();
+    const state = {...vision.status(),persistence:credentials.state()};
     if (state.active) return {...state, revision};
     const display = petDisplay();
     return {...state, display:display.label || '显示器 ' + display.id, displayId:String(display.id), revision};
@@ -345,8 +348,11 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   }
   const visionActions = {
     visionStatus,
-    visionConfigure: input => changedConfiguration(vision.configure, input),
-    visionClear: () => changedConfiguration(vision.clear),
+    visionConfigure: input => changedConfiguration(value=>vision.configure(value,credentials.save), input),
+    visionClear: () => credentials.clear()?changedConfiguration(vision.clear):{status:'storage_error'},
+    generatePlan: async input=>{
+      try{return await vision.plan({description:input.description});}catch{return {status:'unavailable'};}
+    },
     visionStart(task) {
       const preview = visionStatus();
       if (task?.displayId !== preview.displayId) {
@@ -358,11 +364,11 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     visionStop: () => vision.stop()
   };
   const sharedActions = new Set(['visionStatus','visionConfigure','visionClear']);
-  const guardedActions = new Set(['visionConfigure','visionClear','visionStart']);
+  const guardedActions = new Set(['visionConfigure','visionClear','visionStart','generatePlan']);
   for (const [name, action] of Object.entries(visionActions)) {
     ipcMain.handle('traceattention:' + name, async (event, input) => {
       const role = owned(event,'panel') ? 'panel' : sharedActions.has(name) && owned(event,'records') ? 'records' : null;
-      if (!role) return {status:'denied'};
+      if (!role || (role==='panel' && ['visionConfigure','visionClear'].includes(name))) return {status:'denied'};
       if (guardedActions.has(name)) {
         if (!windows[role].isVisible()) return {status:'panel_closed'};
         if (input?.expectedRevision !== revision) return {status:'config_changed', ...visionStatus()};
@@ -470,7 +476,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     else openPanel();
   });
   ipcMain.handle('traceattention:hidePanel', event => { if (owned(event, 'panel')) panel.hide(); });
-  ipcMain.handle('traceattention:openRecords', event => owned(event,'panel') ? openRecords() : {status:'denied'});
+  ipcMain.handle('traceattention:openRecords', (event,tab) => owned(event,'panel') ? openRecords(tab) : {status:'denied'});
   ipcMain.on('traceattention:dragStart', (event, x, y) => {
     if (!owned(event, 'pet') || ![x,y].every(v => Number.isFinite(v) && v >= 0 && v <= 1)) return;
     drag = {x: x * petSize.width, y: y * petSize.height};

@@ -19,7 +19,7 @@ if (!process.versions.electron) {
       if (child.error) throw child.error;
       if (child.status !== 0) throw Error('Vision smoke failed during '+phase);
     }
-    console.log('Screen vision verified: exploration, off-task and repeated attempts across two separate tasks, opt-in feedback, clean relaunch.');
+    console.log('Screen vision verified: exploration, off-task and repeated attempts across two separate tasks, default feedback and opt-out, clean relaunch.');
   } finally {fs.rmSync(profile,{force:true,recursive:true,maxRetries:10,retryDelay:200});}
 } else {
   const electron = require('electron');
@@ -105,8 +105,36 @@ if (!process.versions.electron) {
       for (const name of ['endpoint','model','protocol'])assert.equal(value[name],'');
       assert(!Object.hasOwn(value,'key'));
     };
-    await blank();
+    const configure=async()=>{
+      await js("window.traceattention.openApi()");
+      const settings=getWindow('/attention/records.html');
+      const run=code=>settings.webContents.executeJavaScript(code);
+      await until(()=>run("!document.getElementById('api-page').hidden && !document.getElementById('api-fields').disabled"),'API page not ready');
+      await run(`(()=>{
+        const el=id=>document.getElementById('api-'+id);
+        el('provider').value='custom';el('provider').dispatchEvent(new Event('change'));
+        for(const [name,value] of Object.entries({endpoint:'https://vision.example.test/v1',model:'mock-model',protocol:'openai',key:'smoke-only-secret'})){
+          el(name).value=value;el(name).dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        el('form').requestSubmit();
+      })()`);
+      await until(async()=>(await status()).configured && await run("!document.getElementById('api-fields').disabled"),'Configuration did not complete');
+      assert.equal(await run("document.getElementById('api-key').value"),'');
+      settings.hide();
+    };
+    if(process.env.TRACEATTENTION_VISION_PHASE!=='relaunch')await blank();
     if(process.env.TRACEATTENTION_VISION_PHASE==='relaunch'){
+      const restored=await status();
+      const file=path.join(profile,'api-config.enc');
+      if(process.platform==='win32')assert(fs.existsSync(file));
+      assert.equal(restored.configured,fs.existsSync(file));
+      assert.equal(restored.active,false);
+      assert(!Object.hasOwn(restored,'key'));
+      if(restored.configured){
+        assert.equal(restored.persistence,'saved');
+        assert.equal(restored.model,'mock-model');
+        assert(!fs.readFileSync(file).includes('smoke-only-secret'));
+      }
       assert.equal(reads+requests,0);return;
     }
     // Install the isolated renderer clock before vision-ui captures Date.now.
@@ -127,17 +155,14 @@ if (!process.versions.electron) {
     await cat();await until(()=>panel.isVisible(),'Cat did not reopen the collapsed task card');
     assert.equal(await currentStep(),stepBeforeHide);
     await action('vision-open');
-    await until(()=>js("!!document.querySelector('#vision-endpoint:not(:disabled)')"),'Vision setup did not load');
-    for(const name of ['endpoint','model','key','protocol'])assert.equal(await js("document.getElementById('vision-"+name+"').value"),'');
-    await action('reports');
+    assert.equal(await js("!document.getElementById('vision-key') && !window.traceattention.visionConfigure"),true);
     await until(()=>{
       const w=getWindow('/attention/records.html');
       return w && w.isVisible();
     },'Records window did not open');
     const recordsWindow=getWindow('/attention/records.html');
     const recordsJs=code=>recordsWindow.webContents.executeJavaScript(code);
-    assert.equal(await recordsJs("document.querySelector('#nav-records').getAttribute('aria-current')"),'page');
-    assert.equal(await recordsJs("document.getElementById('api-page').hidden"),true);
+    await until(()=>recordsJs("!document.getElementById('api-page').hidden"),'API tab did not open automatically');
     assert.equal(await recordsJs("!window.traceattention && !('visionStart' in window.traceattentionSettings) && !('visionAnalyze' in window.traceattentionSettings)"),true);
     await recordsJs("document.getElementById('nav-api').click()");
     await until(()=>recordsJs("!document.getElementById('api-fields').disabled"),'Settings did not load');
@@ -145,9 +170,8 @@ if (!process.versions.electron) {
       assert.equal(await recordsJs("document.getElementById('api-"+field+"').value"),'');
     for (const [id,domain,protocol] of [['openai','api.openai.com','openai'],['claude','api.anthropic.com','anthropic'],
         ['gemini','generativelanguage.googleapis.com','openai'],['deepseek','api.deepseek.com','openai'],['custom','','']]){
-      for(const [execute,prefix] of [[recordsJs,'api'],[js,'vision']]){
-        const response=await execute(`(()=>{
-          const get=name=>document.getElementById('${prefix}-'+name);
+      const response=await recordsJs(`(()=>{
+          const get=name=>document.getElementById('api-'+name);
           get('key').value='discard-me';
           get('provider').value='${id}';
           get('provider').dispatchEvent(new Event('change',{bubbles:true}));
@@ -155,8 +179,7 @@ if (!process.versions.electron) {
           return [url?new URL(url).hostname:'',get('protocol').value,!!get('model').value,
             get('endpoint').readOnly,get('protocol').disabled,get('key').value,get('destination').textContent.includes(url)];
         })()`);
-        assert.deepEqual(response,[domain,protocol,!!domain,!!domain,!!domain,'',true]);
-      }
+      assert.deepEqual(response,[domain,protocol,!!domain,!!domain,!!domain,'',true]);
     }
     assert.equal(reads+requests,0);
     await recordsJs(`(()=>{
@@ -165,9 +188,9 @@ if (!process.versions.electron) {
       document.getElementById('api-key').value='test-preset-only';
       document.getElementById('api-form').requestSubmit();
     })()`);
-    await until(()=>js("document.getElementById('vision-provider')?.value==='gemini' && !!document.getElementById('vision-consent')"),'Preset did not reach task card');
+    await until(()=>js("!!document.getElementById('vision-consent')"),'Preset did not reach task card');
     await until(()=>recordsJs("!document.getElementById('api-fields').disabled"),'Preset remained disabled');
-    assert.equal(await js("document.getElementById('vision-key').value"),'');
+    assert.equal(await js("document.getElementById('vision-key')"),null);
     assert.equal((await status()).active,false);assert.equal(reads+requests,0);
     await recordsJs(`(()=>{
       const provider=document.getElementById('api-provider');
@@ -185,7 +208,7 @@ if (!process.versions.electron) {
       if (!document.getElementById('api-destination').textContent.endsWith('/v1/chat/completions')) throw Error('Missing resolved address preview');
       form.requestSubmit();
     })()`);
-    await until(()=>js("!!document.getElementById('vision-consent') && document.getElementById('vision-endpoint').value==='https://vision.example.test/v1/chat/completions'"),'Task card did not receive the settings configuration');
+    await until(()=>js("!!document.getElementById('vision-consent') && document.getElementById('view').innerText.includes('vision.example.test')"),'Task card did not receive the settings configuration');
     await until(()=>recordsJs("!document.getElementById('api-fields').disabled && !document.getElementById('api-clear').disabled"),'Settings application did not finish');
     assert.equal(await recordsJs("document.getElementById('api-key').value"),'');
     assert.equal((await status()).active,false);assert.equal(reads+requests,0);
@@ -200,20 +223,15 @@ if (!process.versions.electron) {
     assert.match(await recordsJs("document.getElementById('api-status').textContent"),/不匹配/);
     assert.equal((await status()).protocol,'openai');
     await recordsJs("document.getElementById('api-clear').click()");
-    await until(()=>js("!document.getElementById('vision-consent') && document.getElementById('vision-endpoint').value===''"),'Task card did not receive cleared settings');
+    await until(()=>js("!document.getElementById('vision-consent') && !document.getElementById('vision-endpoint')"),'Task card did not receive cleared settings');
     await blank();assert.equal(reads+requests,0);
     assert.equal(await recordsJs("document.getElementById('api-page').getBoundingClientRect().height>0"),true);
     await action('reports');
     await until(()=>recordsWindow.isVisible() && recordsJs("document.getElementById('records-page').getBoundingClientRect().height>0 && document.getElementById('api-page').hidden && document.getElementById('nav-records').getAttribute('aria-current')==='page'"),'Reopening records did not show the records page');
     const closed=new Promise(resolve=>recordsWindow.once('closed',resolve));
     recordsWindow.close();await closed;
-    const configure=async()=>{
-      await js("(()=>{for(const [name,value] of Object.entries({endpoint:'https://vision.example.test/v1',model:'mock-model',protocol:'openai',key:'smoke-only-secret'}))document.getElementById('vision-'+name).value=value;})()");
-      await action('vision-configure');
-      await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Configuration did not complete');
-      assert.equal(await js("document.getElementById('vision-key').value"),'');
-    };
     await configure();
+    await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Consent not ready');
     await js(`(()=>{
       const el=id=>document.getElementById('vision-'+id);
       if(el('period').value!=='10' || el('multi').checked || !el('memory').checked)throw Error('Unexpected capture defaults');
@@ -256,6 +274,13 @@ if (!process.versions.electron) {
     await preview(pet,'pet');
     await cat();await until(()=>js("!!document.querySelector('[data-action=continuing]')"),'Visual reminder did not open');
     await preview(panel,'check');
+    const keeping=()=>js("document.getElementById('keep-check').checked");
+    assert.equal(await keeping(),true);
+    await js("document.getElementById('keep-check').click()");
+    await action('custom-check');
+    assert.equal(await keeping(),false);
+    await action('cancel-custom');
+    assert.equal(await keeping(),false);
     await action('continuing');
     assert(await js("document.querySelector('[data-action=work-rhythm]').getBoundingClientRect().bottom<=innerHeight"));
     await preview(panel,'step');
@@ -270,11 +295,7 @@ if (!process.versions.electron) {
     assert(await js("document.querySelector('#view').scrollWidth<=document.querySelector('#view').clientWidth"));
     await preview(panel,'card');
     await action('work-current');await action('vision-open');
-    await until(()=>js("!!document.querySelector('[data-action=vision-clear]:not(:disabled)')"),'Clear not available');
-    await action('vision-clear');await until(async()=>!(await status()).configured,'Clear did not clear runtime credentials');
-    await blank();
-    await until(()=>js("!!document.querySelector('#vision-endpoint:not(:disabled)')"),'Cleared form not ready');
-    await configure(); // Leave in-memory credentials set; the next process must start empty.
+    await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Consent not available');
     await action('work-current');await action('work-menu');await action('end');await action('save-report');await action('reports');
     await until(async()=>{
       const records=getWindow('/attention/records.html');
@@ -315,7 +336,7 @@ if (!process.versions.electron) {
     assert.equal(await badge(),'视觉待核对');
     await cat();
     await until(()=>js("document.body.innerText.includes('换个思路')"),'Missing loop check');
-    await js("document.getElementById('keep-check').click()");
+    assert.equal(await js("document.getElementById('keep-check').checked"),true);
     await action('thinking');await action('work-rhythm');
     assert.equal(await js("document.querySelector('[data-rhythm-index]').value"),'thinking');
     assert.equal(await js("document.querySelectorAll('.rhythm-chart li').length"),4);

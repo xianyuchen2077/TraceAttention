@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('traceattentionSettings', {
   visionClear: ({expectedRevision} = {}) => ipcRenderer.invoke('traceattention:visionClear', {expectedRevision}),
   onShowRecords(callback) {
     if (typeof callback !== 'function') return;
-    const handler = () => callback();
+    const handler = (_,tab) => callback(tab==='api'?'api':'records');
     ipcRenderer.on('traceattention:showRecords', handler);
     return () => ipcRenderer.removeListener('traceattention:showRecords', handler);
   },

@@ -216,7 +216,10 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
       }
     }
     panel.show();
-    const preview=await invoke('visionConfigure',{expectedRevision:0});
+    assert.deepEqual(await invoke('visionConfigure',{expectedRevision:0}),{status:'denied'});
+    assert.deepEqual(await invoke('visionClear',{expectedRevision:0}),{status:'denied'});
+    configured=true;
+    const preview=await invoke('visionStatus');
     assert.equal(preview.displayId,'11');
     displayId=12;
     const task={goal:'fixture',step:'step',displayId:preview.displayId,expectedRevision:preview.revision};
@@ -299,7 +302,7 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
       recordWindow.show();
     }
     assert.deepEqual(await send('memoryReview',{expectedRevision:-1}),{status:'config_changed'});
-    for(const name of ['visionStart','visionStop','visionAnalyze','sample','restoreTarget']){
+    for(const name of ['visionStart','visionStop','visionAnalyze','generatePlan','sample','restoreTarget']){
       assert.deepEqual(await send(name,{}),{status:'denied'});
     }
     assert.deepEqual(await send('visionStatus',{}, {...actor,senderFrame:{url:actor.senderFrame.url}}),{status:'denied'});
@@ -316,7 +319,7 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     assert.equal(cleared.configured,false);assert.equal(cleared.active,false);
     assert.equal(cleared.revision,initial.revision+1);
     assert.equal(panel.sent.at(-1)[0],'traceattention:visionStopped');
-    for(const name of ['visionStart','visionConfigure','visionClear']){
+    for(const name of ['visionStart','generatePlan']){
       const stale=await invoke(name,task);
       assert.equal(stale.status,'config_changed');assert.equal(stale.revision,cleared.revision);
     }
@@ -331,6 +334,8 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   });
   const navigations=()=>recordWindow.sent.filter(([name])=>name==='traceattention:showRecords');
   assert(navigations().length>=1);
+  await records(panelSender,'api');
+  assert.deepEqual(navigations().at(-1),['traceattention:showRecords','api']);
   const priorNavigations=navigations().length;
   const windowCount=windows.length;
   await records(panelSender);

@@ -31,9 +31,12 @@
     dirty = false;
     reload.hidden = true;
     fields.disabled = false;
-    el('api-clear').disabled = !state.configured;
+    el('api-clear').disabled = !state.configured && state.persistence!=='unreadable';
     el('api-active').hidden = !state.active;
-    status.textContent = state.configured ? '配置已应用，仅本次运行有效。'+VisionSettings.verificationText(state.verification) : '尚未配置连接。';
+    const stored=state.persistence==='saved'?'已加密保存在本机，重启自动载入。':'本机加密保存不可用，仅本次运行有效。';
+    status.textContent = state.configured ? stored+VisionSettings.verificationText(state.verification) :
+      state.persistence==='unreadable'?'无法解密已存配置，请重新填写或清除。':'尚未配置连接。';
+    key.placeholder=state.configured?'同一地址和协议可留空沿用':'请输入 API 密钥';
   }
 
   function requireReload(message) {
@@ -105,7 +108,7 @@
         if (clear) status.textContent = '连接已清除。';
       } else {
         fields.disabled = false;
-        status.textContent = state?.status === 'invalid_config' ? VisionSettings.fieldError(state.field) : '配置未生效。请保持设置窗口打开并重试。';
+        status.textContent = state?.status === 'storage_error' ? '无法更新本机加密配置，原配置已保留。请检查目录权限。' : state?.status === 'invalid_config' ? VisionSettings.fieldError(state.field) : '配置未生效。请保持设置窗口打开并重试。';
       }
     } catch {
       if (currentVisit === visit) requireReload('操作未确认，请重新载入配置。');
@@ -163,7 +166,8 @@
   el('api-form').onsubmit = event => { event.preventDefault(); void apply(false); };
   el('api-clear').onclick = () => void apply(true);
   reload.onclick = () => { fields.disabled = true; void read(true); };
-  bridge.onShowRecords(() => {
+  bridge.onShowRecords(tab => {
+    if(tab==='api'){navigate('api');navApi.focus();return;}
     if (!el('records-page').hidden) return;
     navigate('records');
     navRecords.focus();

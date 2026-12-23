@@ -185,8 +185,10 @@ summary { font-weight: 600; }
 .study-hint { white-space: pre-line; padding: 6px 8px; border-left: 3px solid var(--ink); background: var(--lemon); overflow-wrap: anywhere; }
 #vision-controls .note { color: var(--ink); }
 
-#vision-endpoint:read-only, #vision-protocol:disabled { color: var(--muted); background: var(--paper); opacity: 1; }
-#vision-provider { font-weight: 650; }
+#plan-description { height: 66px; }
+#plan-status { display: block; color: var(--muted); }
+#plan-mode { width: 100%; }
+#queue { min-height: 72px; }
 
 /* Scale only the card, keeping the other file:// windows at their own size. */
 body {

@@ -1,5 +1,6 @@
 'use strict';
 
+const {prompt:planPrompt,parsePlan}=require('./task-plan.cjs');
 const https = require('node:https');
 const {prompt:reviewPrompt,parseDraft}=require('./study-review.cjs');
 const {safeSummary,validId}=require('./screen-memory.cjs');
@@ -97,7 +98,7 @@ function requestAssessment({endpoint, headers, body, signal}) {
 function createScreenVision(electron, options = {}) {
   const {getDisplay, memory, canCapture = () => true, now = Date.now, request = requestAssessment,
     platform = process.platform, timeoutMs = 25000} = options;
-  let reviewFlight=null;
+  let textFlight=null;
   let config = null, session = null, flight = null, lastAttempt = -Infinity;
   function status() {
     return {configured:Boolean(config), model:config?.model || '', endpoint:config?.endpoint || '',
@@ -119,11 +120,11 @@ function createScreenVision(electron, options = {}) {
   }
   function clear() {
     stop();
-    reviewFlight?.abort('config_changed');
+    textFlight?.abort('config_changed');
     config = null;
     return {status:'ok'};
   }
-  function configure(input = {}) {
+  function configure(input = {}, save) {
     if (!input || typeof input !== 'object') return {status:'invalid_config'};
     const protocol = input.protocol ?? config?.protocol;
     const {endpoint, error} = resolveVisionEndpoint(input.endpoint ?? config?.endpoint, protocol);
@@ -134,9 +135,11 @@ function createScreenVision(electron, options = {}) {
     const sameRecipient = endpoint === config?.endpoint && protocol === config?.protocol;
     const key = input.key ?? (sameRecipient ? config.key : undefined);
     if (typeof key !== 'string' || !/^[!-~]{1,2048}$/.test(key)) return {status:'invalid_config',field:'key'};
+    const next={endpoint,key,model,protocol};
+    if(save && !save(next))return {status:'storage_error'};
     stop();
-    reviewFlight?.abort('config_changed');
-    config = {endpoint, key, model, protocol};
+    textFlight?.abort('config_changed');
+    config = next;
     return {status:'ok', ...status()};
   }
   function permission() {
@@ -278,41 +281,56 @@ function createScreenVision(electron, options = {}) {
     } catch {return {status:interruption() || 'unavailable'};}
     finally { clearTimeout(timer); if (flight === controller) flight = null; }
   }
-  // Text-only review is independent of capture permissions, timers and connection badges.
-  async function review(input){
+  // Share a bounded, text-only transport. Neither action starts a capture session.
+  async function textRequest(input,planning){
     if(!config)return {status:'unconfigured'};
-    if(reviewFlight)return {status:'busy'};
-    if(!validId(input?.started) || !memory)return {status:'invalid_task'};
+    if(textFlight)return {status:'busy'};
+    if(planning){
+      const description=input?.description;
+      if(typeof description!=='string' || !description.trim() || description.length>2000 ||
+        description.includes(config.key))return {status:'invalid_input'};
+    }else if(!validId(input?.started) || !memory)return {status:'invalid_task'};
     const {endpoint,key,model,protocol}=config;
     const controller=new AbortController(),{signal}=controller;
-    reviewFlight=controller;
+    textFlight=controller;
     const timer=setTimeout(()=>controller.abort('unavailable'),timeoutMs);
     try{
-      const snapshot=memory.read(input.started).review;
-      if(!snapshot || snapshot.digest!==input.digest)return {status:'changed'};
-      if(snapshot.samples.some(s=>s.text.includes(key)))return {status:'invalid_input'};
+      const snapshot=planning?null:memory.read(input.started).review;
+      if(!planning){
+        if(!snapshot || snapshot.digest!==input.digest)return {status:'changed'};
+        if(snapshot.samples.some(s=>s.text.includes(key)))return {status:'invalid_input'};
+      }
+      const prompt=planning?planPrompt:reviewPrompt;
+      const limit=planning?1200:650;
+      const payload=planning?{description:input.description.trim()}:snapshot.samples;
       const headers={'Content-Type':'application/json'};
-      const body={model,...(protocol==='anthropic'?{max_tokens:650}:tokenBudget(endpoint,model,650)),messages:[{role:'user',content:JSON.stringify(snapshot.samples)}]};
+      const body={model,...(protocol==='anthropic'?{max_tokens:limit}:tokenBudget(endpoint,model,limit)),messages:[{role:'user',content:JSON.stringify(payload)}]};
       if(protocol==='anthropic'){
         headers['x-api-key']=key;
         headers['anthropic-version']='2023-06-01';
-        body.system=reviewPrompt;
+        body.system=prompt;
       }else{
         headers.Authorization='Bearer '+key;
-        body.messages.unshift({role:'system',content:reviewPrompt});
+        body.messages.unshift({role:'system',content:prompt});
       }
       const aborted=new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}));
       const reply=await Promise.race([request({endpoint,headers,body,signal}),aborted]);
       if(signal.aborted)return {status:signal.reason};
-      if(reply.statusCode!==200)return {status:[401,403].includes(reply.statusCode)?'auth_error':'service_error'};
-      if(memory.read(input.started).review?.digest!==input.digest)return {status:'changed'};
+      if(reply.statusCode!==200){
+        const code=reply.statusCode,error=reply.data?.error;
+        if([401,403].includes(code))return {status:'auth_error'};
+        if(MODEL_ERROR_STATUSES.has(code) && (MODEL_ERRORS.has(error?.code)||MODEL_ERRORS.has(error?.type)))return {status:'model_not_found'};
+        if([404,405].includes(code))return {status:'endpoint_not_found'};
+        return {status:code===429?'rate_limited':'service_error'};
+      }
+      if(!planning && memory.read(input.started).review?.digest!==input.digest)return {status:'changed'};
       const content=protocol==='anthropic'?reply.data?.content:reply.data?.choices?.[0]?.message?.content;
       const text=Array.isArray(content) && content.length===1 && content[0]?.type==='text'?content[0].text:content;
-      const draft=parseDraft(text,snapshot.samples,key);
+      const draft=planning?parsePlan(text,key):parseDraft(text,snapshot.samples,key);
       return draft?{status:'ok',draft}:{status:'invalid_response'};
     }catch{return {status:signal.reason || 'unavailable'};}
-    finally{clearTimeout(timer);reviewFlight=null;}
+    finally{clearTimeout(timer);textFlight=null;}
   }
-  return {status, configure, start, analyze, cancelFrame, stop, clear, review};
+  return {status, configure, start, analyze, cancelFrame, stop, clear, review:input=>textRequest(input,false), plan:input=>textRequest(input,true)};
 }
 module.exports = {createScreenVision};

@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>任务记录 · TraceAttention</title>
+  <title>更多设置 · TraceAttention</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="records.css">
   <link rel="stylesheet" href="rhythm.css">
   <link rel="stylesheet" href="research.css">
   <script src="rhythm.js" defer></script>
   <script src="rhythm-chart.js" defer></script>
+  <script src="review-chart.js" defer></script>
   <script src="session.js" defer></script>
   <script src="records.js" defer></script>
   <script src="vision-endpoint.js" defer></script>
@@ -62,6 +63,7 @@
           <div class="review-heading"><h2 id="review-source">本地复盘草稿</h2>
             <button id="review-retry" type="button" hidden>重试</button>
           </div>
+          <div id="review-chart"></div>
           <p id="review-message" role="status"></p>
           <details id="review-evidence" hidden>
             <summary>查看 AI 参考的摘要</summary>
@@ -133,7 +135,7 @@
       <div id="api-page" hidden>
         <h1>API 设置<span class="cat-eyes" aria-hidden="true"></span></h1>
         <p class="intro">配置后打开未保存的注意力回顾时，应用将自动向所选服务发送最多 20 条有效摘要及编号生成复盘，可能产生费用。此次请求不含截图、手写回应和个人疑问。</p>
-        <p class="intro">选择服务商后填写对应的 API 密钥。可修改模型 ID，连续画面需要支持多图的模型。配置仅本次运行有效。</p>
+        <p class="intro">计划、屏幕分析和复盘共用此配置。密钥通过系统加密保存在本机，重启自动载入。清除配置会删除本机密钥。屏幕分析需支持图片的模型，仍需每轮同意。</p>
         <p id="api-status" role="status"></p>
         <button id="api-reload" type="button" hidden>重新载入配置</button>
         <p id="api-active" hidden>本轮屏幕分析正在运行。修改连接后，需要回到任务卡重新开启。</p>
@@ -157,7 +159,7 @@
                   <option value="openai">OpenAI Chat Completions（兼容）</option>
                 </select>
               </label>
-              <label for="api-model">视觉模型 ID
+              <label for="api-model">模型 ID
                 <input id="api-model" placeholder="服务商当前提供的完整 ID" required spellcheck="false">
               </label>
             </div>
@@ -168,7 +170,7 @@
             <small id="key-hint">首次配置、更换地址或协议时需填写密钥。应用配置不会发送截图。</small>
             <div class="actions">
               <button type="submit">应用配置</button>
-              <button type="button" id="api-clear">清除配置</button>
+              <button type="button" id="api-clear">清除配置与密钥</button>
             </div>
           </fieldset>
         </form>

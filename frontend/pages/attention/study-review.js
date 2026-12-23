@@ -65,6 +65,13 @@ const StudyReview=(()=>{
       message.textContent='请核对成果与步骤，编辑后可保存到本机。';
     }
   }
+  // Do not trap a reader who returns to an offline review without configuring a service.
+  const prompted=new Set();
+  function settingsFor(doc,force){
+    if(!force && (dirty || prompted.has(doc.started)))return;
+    prompted.add(doc.started);
+    document.getElementById('nav-api')?.click?.();
+  }
   function generate(doc,force=false){
     const visible=()=>current===doc && !page.hidden;
     let generated=false;
@@ -78,6 +85,7 @@ const StudyReview=(()=>{
       if(!visible())return;
       if(!config.configured){
         message.textContent='尚未配置 API，可手动填写。配置服务后重新打开本轮回顾即可自动生成。';
+        settingsFor(doc,force);
         return;
       }
       const key=config.revision+':'+doc.review.digest;
@@ -87,6 +95,7 @@ const StudyReview=(()=>{
         const result=await api.memoryReview({started:doc.started,digest:doc.review.digest,expectedRevision:config.revision});
         if(result.status!=='ok'){
           if(!visible())return;
+          if(['auth_error','unconfigured','model_not_found','endpoint_not_found'].includes(result.status))settingsFor(doc,force);
           const reason={changed:'档案有变化，请重新读档。',config_changed:'连接已更改，请核对 API 设置。',
             auth_error:'请在 API 设置中核对密钥。',invalid_response:'模型返回的格式或引用不符合要求。',
             invalid_input:'摘要中可能含有密钥，未发送。',busy:'另一次整理仍在进行。'}[result.status];

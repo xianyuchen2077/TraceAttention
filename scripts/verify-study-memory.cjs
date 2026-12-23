@@ -19,7 +19,7 @@ if (!process.versions.electron) {
       if (child.error) throw child.error;
       if (child.status !== 0) throw Error('Vision smoke failed during '+phase);
     }
-    console.log('Verified: six synthetic analyses, reminder, changed step, one automatic text-only review, offline relaunch and planned next task.');
+    console.log('Verified: editable AI plans, encrypted config restore, six synthetic analyses, reminder, changed step, one automatic text-only review, offline relaunch and planned next task.');
   } finally {fs.rmSync(profile,{force:true,recursive:true,maxRetries:10,retryDelay:200});}
 } else {
   const electron = require('electron');
@@ -53,7 +53,7 @@ if (!process.versions.electron) {
     assert(path.basename(profile).startsWith('traceattention-vision-'));
     app.setPath('userData',profile);app.setAppPath(root);
     const summaries=['第 64 页 · HTA 泡茶示例','第64页 · 泡茶任务的 Plan 0','笔记中的执行顺序','第 64 页 · 泡茶任务图'];
-    let hostNow=1797400800000, reviews=0, reads=0, requests=0, rendererAttempts=0;
+    let hostNow=1797400800000, plans=0, reviews=0, reads=0, requests=0, rendererAttempts=0;
     await startAttention(electron,{
       researchClock:()=>hostNow,
       activity:{
@@ -72,6 +72,12 @@ if (!process.versions.electron) {
           assert.equal(payload.endpoint,'https://vision.example.test/v1/chat/completions');
           assert.equal(payload.headers.Authorization,'Bearer smoke-only-secret');
           if(typeof payload.body.messages[1].content==='string'){
+            if(payload.body.messages[0].content.includes('"queue"')){
+              assert.deepEqual(JSON.parse(payload.body.messages[1].content),{description:'45 分钟完成作业第二题'});
+              plans++;
+              const draft={mode:'deliver',goal:'完成第二题',step:'列出已知条件',queue:['计算结果','检查单位'],success:'写出完整解答'};
+              return {statusCode:200,data:{choices:[{message:{content:JSON.stringify(draft)}}]}};
+            }
             reviews++;
             assert.deepEqual(JSON.parse(payload.body.messages[1].content),summaries.map((text,i)=>({id:i+1,text})));
             const draft={overview:'泡茶示例中的任务分解',question:'你拆出了哪些子任务，哪种排序方法最有用？',steps:['画出泡茶步骤','对照原图'],refs:[1]};
@@ -110,8 +116,36 @@ if (!process.versions.electron) {
       for (const name of ['endpoint','model','protocol'])assert.equal(value[name],'');
       assert(!Object.hasOwn(value,'key'));
     };
-    await blank();
+    const configure=async()=>{
+      await js("window.traceattention.openApi()");
+      const settings=getWindow('/attention/records.html');
+      const run=code=>settings.webContents.executeJavaScript(code);
+      await until(()=>run("!document.getElementById('api-page').hidden && !document.getElementById('api-fields').disabled"),'API page not ready');
+      await run(`(()=>{
+        const el=id=>document.getElementById('api-'+id);
+        el('provider').value='custom';el('provider').dispatchEvent(new Event('change'));
+        for(const [name,value] of Object.entries({endpoint:'https://vision.example.test/v1',model:'mock-model',protocol:'openai',key:'smoke-only-secret'})){
+          el(name).value=value;el(name).dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        el('form').requestSubmit();
+      })()`);
+      await until(async()=>(await status()).configured && await run("!document.getElementById('api-fields').disabled"),'Configuration did not complete');
+      assert.equal(await run("document.getElementById('api-key').value"),'');
+      settings.hide();
+    };
+    if(process.env.TRACEATTENTION_VISION_PHASE!=='relaunch')await blank();
     if(process.env.TRACEATTENTION_VISION_PHASE==='relaunch'){
+      const restored=await status();
+      const file=path.join(profile,'api-config.enc');
+      if(process.platform==='win32')assert(fs.existsSync(file));
+      assert.equal(restored.configured,fs.existsSync(file));
+      assert.equal(restored.active,false);
+      assert(!Object.hasOwn(restored,'key'));
+      if(restored.configured){
+        assert.equal(restored.persistence,'saved');
+        assert.equal(restored.model,'mock-model');
+        assert(!fs.readFileSync(file).includes('smoke-only-secret'));
+      }
       await cat();await until(()=>panel.isVisible(),'Relaunch failed');
       await until(scaled,'Panel zoom did not persist across launches');
       await action('reports');
@@ -127,6 +161,7 @@ if (!process.versions.electron) {
       assert.equal(await run("document.querySelectorAll('#memory-content li').length"),6);
       assert.equal(await run("document.querySelector('#review-note').value"),'再检查顺序');
       assert.equal(await run("document.querySelector('#review-overview').value"),'泡茶示例中的任务分解');
+      assert.equal(await run("document.querySelector('#review .review-stats [data-value=off_task]').textContent"),'2');
       await until(()=>js("!!document.querySelector('[data-action=use-review]')"),'No saved plan after relaunch');
       await action('use-review');
       await until(()=>js("!!document.querySelector('[data-action=start]')"),'No start confirmation for review');
@@ -148,6 +183,36 @@ if (!process.versions.electron) {
     await cat();await until(()=>panel.isVisible(),'Task card did not open');
     await js("(()=>{const s=document.getElementById('panel-scale');s.value='150';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
     await until(scaled,'Panel did not scale to 150%');
+    assert.equal(await js("document.querySelector('[data-action=reports]').textContent"),'更多设置');
+    await js("document.getElementById('raw').value='45 分钟完成作业第二题'");
+    await action('assist-plan');
+    await until(()=>getWindow('/attention/records.html')?.isVisible(),'Planner did not request configuration');
+    const settings=getWindow('/attention/records.html');
+    await until(()=>settings.webContents.executeJavaScript("!document.getElementById('api-page').hidden"),'Missing API settings');
+    assert.equal(await js("document.getElementById('plan-description').value"),'45 分钟完成作业第二题');
+    await configure();
+    if(process.env.TRACEATTENTION_DEMO_DIR)await demo(panel,'plan-input');
+    await action('generate-plan');
+    await until(()=>js("!!document.getElementById('plan-mode')"),'Missing generated plan');
+    assert.equal(await js("document.getElementById('goal').value"),'完成第二题');
+    assert.equal(await js("document.getElementById('step').value"),'列出已知条件');
+    assert.equal(await js("document.getElementById('queue').value"),'计算结果\n检查单位');
+    assert.equal(await js("document.getElementById('success').value"),'写出完整解答');
+    assert.equal(await js("document.getElementById('plan-mode').value"),'deliver');
+    assert.equal(reads+requests+reviews,0);
+    assert.equal(plans,1);
+    assert(!settings.isVisible());
+    if(process.env.TRACEATTENTION_DEMO_DIR)await demo(panel,'plan-editor');
+    await js("document.getElementById('step').value='先画图'");
+    await action('setup');
+    assert.match(await js("document.getElementById('view').innerText"),/先画图/);
+    await action('home');
+    await js("window.traceattention.openApi()");
+    await until(()=>settings.webContents.executeJavaScript("!document.getElementById('api-clear').disabled && !document.getElementById('api-fields').disabled"),'Settings not loaded');
+    await settings.webContents.executeJavaScript("document.getElementById('api-clear').click()");
+    await until(async()=>!(await status()).configured,'Clear failed');
+    assert(!fs.existsSync(path.join(profile,'api-config.enc')));
+    settings.hide();
     await js("(()=>{const s=document.getElementById('quick-task');s.selectedIndex=2;s.dispatchEvent(new Event('change',{bubbles:true}));})()");
     await js("document.getElementById('enable-sampling').checked=false");
     await action('start');
@@ -157,17 +222,14 @@ if (!process.versions.electron) {
     await cat();await until(()=>panel.isVisible(),'Cat did not reopen the collapsed task card');
     assert.equal(await currentStep(),stepBeforeHide);
     await action('vision-open');
-    await until(()=>js("!!document.querySelector('#vision-endpoint:not(:disabled)')"),'Vision setup did not load');
-    for(const name of ['endpoint','model','key','protocol'])assert.equal(await js("document.getElementById('vision-"+name+"').value"),'');
-    await action('reports');
+    assert.equal(await js("!document.getElementById('vision-key') && !window.traceattention.visionConfigure"),true);
     await until(()=>{
       const w=getWindow('/attention/records.html');
       return w && w.isVisible();
     },'Records window did not open');
     const recordsWindow=getWindow('/attention/records.html');
     const recordsJs=code=>recordsWindow.webContents.executeJavaScript(code);
-    assert.equal(await recordsJs("document.querySelector('#nav-records').getAttribute('aria-current')"),'page');
-    assert.equal(await recordsJs("document.getElementById('api-page').hidden"),true);
+    await until(()=>recordsJs("!document.getElementById('api-page').hidden"),'API tab did not open automatically');
     assert.equal(await recordsJs("!window.traceattention && !('visionStart' in window.traceattentionSettings) && !('visionAnalyze' in window.traceattentionSettings)"),true);
     await recordsJs("document.getElementById('nav-research').click()");
     await until(()=>recordsJs("!document.getElementById('test-toggle').disabled"),'Research panel not ready');
@@ -192,7 +254,7 @@ if (!process.versions.electron) {
       if (!document.getElementById('api-destination').textContent.endsWith('/v1/chat/completions')) throw Error('Missing resolved address preview');
       form.requestSubmit();
     })()`);
-    await until(()=>js("!!document.getElementById('vision-consent') && document.getElementById('vision-endpoint').value==='https://vision.example.test/v1/chat/completions'"),'Task card did not receive the settings configuration');
+    await until(()=>js("!!document.getElementById('vision-consent') && document.getElementById('view').innerText.includes('vision.example.test')"),'Task card did not receive the settings configuration');
     await until(()=>recordsJs("!document.getElementById('api-fields').disabled && !document.getElementById('api-clear').disabled"),'Settings application did not finish');
     assert.equal(await recordsJs("document.getElementById('api-key').value"),'');
     assert.match(await recordsJs("document.getElementById('api-status').textContent"),/待验证/);
@@ -210,20 +272,15 @@ if (!process.versions.electron) {
     assert.match(await recordsJs("document.getElementById('api-status').textContent"),/不匹配/);
     assert.equal((await status()).protocol,'openai');
     await recordsJs("document.getElementById('api-clear').click()");
-    await until(()=>js("!document.getElementById('vision-consent') && document.getElementById('vision-endpoint').value===''"),'Task card did not receive cleared settings');
+    await until(()=>js("!document.getElementById('vision-consent') && !document.getElementById('vision-endpoint')"),'Task card did not receive cleared settings');
     await blank();assert.equal(reads+requests,0);
     assert.equal(await recordsJs("document.getElementById('api-page').getBoundingClientRect().height>0"),true);
     await action('reports');
     await until(()=>recordsWindow.isVisible() && recordsJs("document.getElementById('records-page').getBoundingClientRect().height>0 && document.getElementById('api-page').hidden && document.getElementById('nav-records').getAttribute('aria-current')==='page'"),'Reopening records did not show the records page');
     const closed=new Promise(resolve=>recordsWindow.once('closed',resolve));
     recordsWindow.close();await closed;
-    const configure=async()=>{
-      await js("(()=>{for(const [name,value] of Object.entries({endpoint:'https://vision.example.test/v1',model:'mock-model',protocol:'openai',key:'smoke-only-secret'}))document.getElementById('vision-'+name).value=value;})()");
-      await action('vision-configure');
-      await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Configuration did not complete');
-      assert.equal(await js("document.getElementById('vision-key').value"),'');
-    };
     await configure();
+    await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Consent not ready');
     assert.match(await js("document.getElementById('view').innerText"),/待验证/);
     await js("document.getElementById('vision-consent').click();document.getElementById('vision-memory').click()");
     assert.equal(await js("document.getElementById('vision-consent').checked"),false);
@@ -254,7 +311,7 @@ if (!process.versions.electron) {
     assert.equal(requests,2);assert.equal(reads,2);
     await cat();await until(()=>js("!!document.querySelector('[data-action=continuing]')"),'Visual reminder did not open');
     assert.match(await js("document.getElementById('view').innerText"),/连续两次/);
-    await js("document.getElementById('keep-check').click()");
+    assert.equal(await js("document.getElementById('keep-check').checked"),true);
     await action('misclassified');
     assert.equal((await status()).active,true);
     await action('complete');await action('next');
@@ -279,7 +336,7 @@ if (!process.versions.electron) {
     await until(()=>js("document.getElementById('study-hint')?.innerText.includes('第 64 页')"),'Task hint not loaded from Markdown');
     await until(async()=>!(await status()).active,'Manual stop did not stop capture');
     await action('vision-open');
-    await until(()=>js("!!document.querySelector('[data-action=vision-clear]:not(:disabled)')"),'Clear not available');
+    await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Consent not available');
     assert.match(await js("document.getElementById('view').innerText"),/验证通过/);
     await action('reports');
     await until(()=>getWindow('/attention/records.html')?.isVisible(),'Reopen settings');
@@ -287,10 +344,6 @@ if (!process.versions.electron) {
     await second.webContents.executeJavaScript("document.getElementById('nav-api').click()");
     await until(()=>second.webContents.executeJavaScript("document.getElementById('api-status').textContent.includes('验证通过')"),'Verified state absent from settings');
     second.hide();
-    await action('vision-clear');await until(async()=>!(await status()).configured,'Clear did not clear runtime credentials');
-    await blank();
-    await until(()=>js("!!document.querySelector('#vision-endpoint:not(:disabled)')"),'Cleared form not ready');
-    await configure(); // Leave in-memory credentials set; the next process must start empty.
     await action('work-current');await action('work-menu');await action('end');
     await until(()=>js("document.getElementById('study-hint')?.innerText.includes('本轮概览')"),'No local overview');
     await action('save-report');await action('reports');
@@ -323,6 +376,13 @@ if (!process.versions.electron) {
     assert.match(await inRecords("document.getElementById('memory-round').innerText"),/已完成 1.*待做 2/s);
     assert.match(await inRecords("document.getElementById('memory-round').innerText"),/还在做/);
     assert.match(await inRecords("document.getElementById('review-repeats').innerText"),/出现 3 次.*再现 1 次/);
+    const stats=await inRecords("document.querySelector('#review .review-stats').innerText");
+    assert.match(stats,/AI 可能偏离\s*2\s*次/);
+    assert.match(stats,/AI 核对\s*1 次/);
+    assert.match(stats,/33.3%/);
+    assert.equal(await inRecords("document.querySelectorAll('.review-stats .review-ring circle').length"),2);
+    await inRecords("document.querySelector('.review-stats').scrollIntoView({block:'start'})");
+    await demo(second,'review-charts');
     await inRecords("document.getElementById('review-source').scrollIntoView({block:'start'})");
     await demo(second,'study-review');
     await inRecords("document.getElementById('review-note').value='再检查顺序';document.getElementById('review-note').dispatchEvent(new Event('input',{bubbles:true}))");

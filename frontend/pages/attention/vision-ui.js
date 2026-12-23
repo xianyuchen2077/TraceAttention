@@ -1,11 +1,11 @@
 'use strict';
 
 function createAttentionVision(bridge, {clock = Date.now, changed, result, remind, giveMoreTime=()=>false, lifecycle=()=>{}}) {
-  if (!['visionStatus','visionStart','visionConfigure','visionStop','visionClear','visionAnalyze'].every(key => typeof bridge?.[key] === 'function')) return null;
+  if (!['visionStatus','visionStart','visionStop','visionAnalyze'].every(key => typeof bridge?.[key] === 'function')) return null;
   const form = typeof module === 'object' ? require('./vision-settings.js') : VisionSettings;
   const failures = {
     denied:'请先在系统设置中允许屏幕录制，再重新开始。',
-    unconfigured:'请先应用连接配置。', invalid_config:'请核对地址、协议、模型和密钥。',
+    unconfigured:'请前往「更多设置 → API 设置」配置服务。', invalid_config:'请核对地址、协议、模型和密钥。',
     invalid_task:'任务或步骤过长，请缩短后重试。', auth_error:'服务拒绝访问（HTTP 401 或 403）。请检查密钥和该账号的模型使用权限。',
     model_not_found:'服务商找不到所填的模型。请从当前账号的可用模型列表复制支持图像输入的完整 ID，再应用配置。',
     endpoint_not_found:'服务未找到接口或不支持该请求方法。请核对所选协议和最终请求地址中的路径。',
@@ -51,7 +51,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
     verification=value.verification;
     configured=Boolean(value.configured);model=value.model || '';endpoint=value.endpoint || '';protocol=value.protocol || '';display=value.display || '';displayId=value.displayId || '';
   }
-  const configNotice='连接配置已更改，请核对最新接收方并重新勾选同意。未应用的输入需要重新填写。';
+  const configNotice='连接配置已更改，请核对最新接收方并重新勾选同意。';
   async function refreshConfig(){
     refreshQueued=true;
     if(busy)return;
@@ -85,27 +85,6 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
         const permission=await bridge.permissionStatus();
         if(current())denied=permission?.status==='denied';
       }
-    });
-  }
-  async function configure(input){
-    await perform(async current=>{
-      const value=await bridge.visionConfigure({...input,expectedRevision:revision});
-      if(!current())return;
-      if(value.status==='ok'){
-        settings(value);connectionProblem=false;message='配置已应用，仅本次运行有效。';
-      }else if(value.status==='config_changed')await conflict(current);
-      else {connectionProblem=!configured;message=value.status==='invalid_config' ? form.fieldError(value.field) : failures[value.status] || '配置未生效，请重试。';}
-    });
-  }
-  async function clear(){
-    if(busy)return;
-    stop();
-    await perform(async current=>{
-      const value=await bridge.visionClear({expectedRevision:revision});
-      if(!current())return;
-      if(value.status==='ok'){settings({...value,configured:false});message='连接配置已清除。';}
-      else if(value.status==='config_changed')await conflict(current);
-      else message=failures[value.status] || '清除失败。';
     });
   }
   async function start(task,consent,options={}){
@@ -186,7 +165,9 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
         next=clock()+3000;
       }else if(value.status==='inactive'){stop();message='屏幕分析已停止。';}
       else{
-        result('errors');stop();verification=value.status;connectionProblem=true;denied=value.status==='denied';message=(failures[value.status] || '屏幕分析暂不可用。')+'已停止，可手动检查。';
+        result('errors');stop();verification=value.status;
+        if(['auth_error','model_not_found','endpoint_not_found','unconfigured'].includes(value.status))void bridge.openApi?.().catch(()=>{});
+        connectionProblem=true;denied=value.status==='denied';message=(failures[value.status] || '屏幕分析暂不可用。')+'已停止，可手动检查。';
       }
     }catch{
       if(ticket!==generation)return;
@@ -199,6 +180,6 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
     message='系统已停止本轮屏幕分析。';
     changed();
   });
-  return {state,stop,load,configure,clear,start,tick};
+  return {state,stop,load,start,tick};
 }
 if(typeof module==='object')module.exports={createAttentionVision};

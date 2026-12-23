@@ -25,6 +25,35 @@ const fresh=()=>{const data=mem();M.write(data,{anchor:old});return data};
 const prepare=(u)=>u.run('session=M.start({...M.starters[1],items:[]},202);goto("work");goto("pause")');
 
 const begin=u=>u.run('session=M.start({...M.starters[0],items:[]},101);goto("work")');
+test('计划认证失败引导设置，错误格式保留描述，返回后不再应用迟到的计划',async()=>{
+  let opened=0,respond,reply={status:'auth_error'};
+  const bridge={visionStatus:async()=>({configured:true,revision:3}),
+    openApi:async()=>{opened++;return {status:'ok'};},
+    generatePlan:async input=>{
+      assert.equal(input.description,'做实验报告');
+      assert.equal(input.expectedRevision,3);
+      return reply;
+    }};
+  const s=mem(),u=ui(s,false,bridge);
+  const submit={},editor={value:'做实验报告',focus(){}},message={},raw={};
+  const dom=u.run('document'),get=dom.getElementById;
+  dom.getElementById=id=>({'plan-description':editor,'plan-status':message,raw})[id] || get(id);
+  u.view.querySelector=()=>submit;
+  await u.click('assist-plan');assert.equal(opened,0);
+  await u.click('generate-plan');assert.equal(opened,1);
+  reply={status:'invalid_response'};
+  await u.click('generate-plan');assert.equal(opened,1);
+  assert.match(message.textContent,/返回格式/);
+  assert.equal(editor.readOnly,false);assert.equal(submit.disabled,false);
+  reply=new Promise(resolve=>{respond=resolve;});
+  const pending=u.click('generate-plan');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(submit.disabled,true);
+  await u.click('cancel-plan');
+  respond({status:'ok',draft:writing});await pending;
+  assert.equal(u.run('screen'),'inbox');assert.equal(raw.value,'做实验报告');
+  assert.equal(u.run('draft'),null);assert.equal(M.read(s).active,null);
+});
 test('新任务默认勾选窗口检测和切换提醒，定时仅手动，编辑步骤保留本轮选择',async()=>{
   const u=ui(mem());
   u.run('draft={...M.starters[0],items:[]};goto("setup")');
@@ -41,6 +70,16 @@ test('新任务默认勾选窗口检测和切换提醒，定时仅手动，编�
   await u.click('start',{'enable-sampling':false,sustained:false,frequency:'5'});
   assert.equal(u.run('sampling'),false);
   assert.equal(u.run('session.settings.sustained'),false);
+});
+test('每次新检查都默认加入回顾，取消勾选只影响当次回应',async()=>{
+  const u=ui(mem());
+  begin(u);
+  await u.click('check');
+  assert.match(u.view.innerHTML,/id="keep-check"[^>]*checked/);
+  await u.click('continuing',{'keep-check':false});
+  assert.equal(u.run('session.checks.length'),0);
+  await u.click('check');
+  assert.match(u.view.innerHTML,/id="keep-check"[^>]*checked/);
 });
 test('自定义检查可取消，拒绝空白，勾选后原文进入回顾并按纯文本展示',async()=>{
   const s=mem(),u=ui(s);

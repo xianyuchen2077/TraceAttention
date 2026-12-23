@@ -66,7 +66,8 @@ test('only one request at once; stop discards a late result, configuration can b
   const work=x.ui.tick(false);x.pass();await x.ui.tick(false);
   x.ui.stop();finish({status:'ok',assessment:'off_task'});await work;
   assert.deepEqual(x.results,[]);assert.equal(x.counts().calls,1);assert.equal(x.counts().stopped,1);
-  await x.ui.clear();
+  x.bridge.visionStatus=async()=>({configured:false,revision:2});
+  await x.ui.load();
   assert.equal(x.ui.state().configured,false);assert.equal(x.ui.state().endpoint,'');
 });
 
@@ -129,7 +130,7 @@ test('host stop cancels an in-flight classification and never restarts the sessi
   assert.equal(x.counts().stopped,0);
 });
 
-test('task card submits the rendered fields, identifies the receiver and reconfirms a changed screen',async()=>{
+test('task card opens central API settings only if needed, identifies the receiver and reconfirms a changed screen',async()=>{
   const vm=require('node:vm'),fs=require('node:fs');
   const controls=new Map(),handlers={},notice={};
   const view={
@@ -147,18 +148,14 @@ test('task card submits the rendered fields, identifies the receiver and reconfi
   const document={querySelector:id=>id==='#view'?view:notice,getElementById:id=>controls.get(id),
     addEventListener:(type,fn)=>handlers[type]=fn,hasFocus:()=>true};
   const preview={display:'测试屏一',displayId:'1'};
-  const x=setup();let submitted,configChanged,settingsOpened=0;const starts=[],statuses=[];
+  const x=setup();let apiOpened=0,configChanged,settingsOpened=0;const starts=[],statuses=[];
   Object.assign(x.bridge,{
     publishStatus:value=>statuses.push({...value}),
     onVisionConfigChanged:fn=>{configChanged=fn;},
     permissionStatus:async()=>({status:'denied'}),
     openRecordingSettings:async()=>{settingsOpened++;return {status:'ok'};},
     visionStatus:async()=>({configured:false,...preview}),
-    visionConfigure:async input=>{
-      submitted={...input};
-      const {endpoint,protocol,model}=input;
-      return {status:'ok',configured:true,endpoint,protocol,model,...preview};
-    },
+    openApi:async()=>{apiOpened++;return {status:'ok'};},
     visionStart:async input=>{starts.push({...input});return {status:'display_changed',display:'测试屏二',displayId:'2'};}
   });
   const ctx=vm.createContext({window:{traceattention:x.bridge,addEventListener(){}},document,
@@ -171,30 +168,17 @@ test('task card submits the rendered fields, identifies the receiver and reconfi
   assert.equal(statuses.at(-1).reaction,undefined);
   await click('vision-open');
   assert.equal(statuses.at(-1).reaction,'disconnected');
-  assert.match(view.html,/id="vision-provider"/);
-  for(const label of ['ChatGPT','Claude','Gemini','DeepSeek','自定义 API'])assert.ok(view.html.includes(label));
-  assert.match(view.html,/<label>HTTPS 服务地址<input id="vision-endpoint"/);
-  assert.match(view.html,/<label>视觉模型 ID<input id="vision-model"/);
-  assert.match(view.html,/data-action="vision-recording-settings"/);
+  assert.equal(apiOpened,1);
+  assert.doesNotMatch(view.html,/vision-key|vision-endpoint|vision-provider/);
   await click('vision-recording-settings');assert.equal(settingsOpened,1);
   const input={endpoint:'https://fixture.invalid/v1',model:'fixture-model',key:'fixture-value',protocol:'openai'};
-  for(const [id,value] of Object.entries(input))controls.get('vision-'+id).value=value;
-  await click('vision-configure');
-  assert.deepEqual(submitted,{...input,endpoint:'https://fixture.invalid/v1/chat/completions',expectedRevision:0});
-  assert.match(view.html,/最终请求地址 · https:\/\/fixture\.invalid\/v1\/chat\/completions/);
+  x.bridge.visionStatus=async()=>({configured:true,endpoint:input.endpoint,protocol:input.protocol,model:input.model,...preview});
+  await click('vision-open');
+  assert.equal(apiOpened,1);
   assert.match(view.html,/首次屏幕分析时将验证服务响应/);
   assert.match(view.html,/<select id="vision-period"><option value="10">每 10 秒<\/option>/);
-  assert.match(view.html,/<details><summary>编辑连接与密钥<\/summary>/);
   assert.match(view.html,/重发最多 3 张旧图/);
   assert.match(view.html,/明文 Markdown/);
-  controls.get('vision-consent').checked=true;
-  controls.get('vision-protocol').value='anthropic';
-  handlers.input({target:{id:'vision-protocol'}});
-  assert.equal(controls.get('vision-consent').checked,false);
-  await click('vision-configure');
-  assert.match(notice.textContent,/路径与所选协议不匹配/);
-  assert.equal(submitted.protocol,'openai');
-  controls.get('vision-protocol').value='openai';
   assert.equal(statuses.at(-1).reaction,undefined);
   assert.match(view.html,/接收方：<strong>fixture.invalid<\/strong>/);
   assert.match(view.html,/截图范围：测试屏一/);
@@ -219,23 +203,17 @@ test('task card submits the rendered fields, identifies the receiver and reconfi
   await click('vision-start');assert.equal(starts.length,2);
 });
 
-test('own change signals do not interrupt requests and delayed notifications cannot roll back the receiver',async()=>{
-  let notify, config={configured:true,revision:1,model:'first'}, saved, cleared;
+test('central settings changes update the panel and delayed notifications cannot roll back the receiver',async()=>{
+  let notify, config={configured:true,revision:1,model:'first'};
   const x=setup(),reads=[];
   Object.assign(x.bridge,{
     onVisionConfigChanged:fn=>{notify=fn;},
     visionStatus:async()=>reads.length?reads.shift():{...config},
-    async visionConfigure(input){
-      saved=input;config={configured:true,revision:2,model:'second'};
-      notify();
-      return {status:'ok',...config};
-    },
-    async visionClear(input){cleared=input;return {status:'config_changed'};}
   });
   const ui=createAttentionVision(x.bridge,{changed(){},result(){},remind(){}});
   await ui.load();
-  await ui.configure({model:'second'});
-  assert.equal(saved.expectedRevision,1);
+  config={configured:true,revision:2,model:'second'};
+  await notify();
   assert.equal(ui.state().revision,2);
   let release;reads.push(new Promise(r=>release=r));
   const late=notify();
@@ -246,8 +224,7 @@ test('own change signals do not interrupt requests and delayed notifications can
   assert.equal(ui.state().model,'external');
   assert.match(ui.state().message,/重新勾选/);
   config={configured:true,revision:5,model:'newer'};
-  await ui.clear();
-  assert.equal(cleared.expectedRevision,4);
+  await notify();
   assert.equal(ui.state().revision,5);
   assert.equal(ui.state().configured,true);
 });

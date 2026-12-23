@@ -28,11 +28,11 @@ test('连续出现与隔页再现分开计数，无关画面和不可确认画�
   review=read().review;
   assert.equal(review.repeats[0].returns,1);
   assert.match(review.overview,/64.*65/);
-  assert.match(review.question,/64/);
+  assert.equal(review.question,'');
   assert.doesNotMatch(JSON.stringify(review),/私人邮件|已掌握|不会|分心/);
-  assert.equal(review.steps.length,3);
+  assert.deepEqual(review.steps,[]);
 });
-test('同一主题可按文字聚合，发送预览只取最后 20 条可用摘要',t=>{
+test('同一主题可按文字聚合，自动复盘只取最后 20 条可用摘要',t=>{
   const {read,add}=sample(t);
   for(let i=0;i<22;i++)add('层次任务分析');
   add('https://private.example');
@@ -45,11 +45,13 @@ test('复盘另存 Markdown，可离线还原编辑，原始记录不变，过�
   add('第 64 页，泡茶');add('第 64 页，泡茶');
   const original=fs.readFileSync(path.join(folder,'study-'+started+'.md'));
   const {review}=read();
-  const input={started,digest:review.digest,version:null,overview:review.overview,question:review.question,
+  const input={started,digest:review.digest,version:null,overview:review.overview,question:'如何拆解这项任务？',
     note:'还要检查顺序\n# 标题',steps:['回忆 Plan 0','核对课件']};
   assert.equal(journal.saveReview({...input,steps:['   ']}).status,'invalid_input');
   assert.equal(journal.saveReview(input).status,'ok');
   const text=fs.readFileSync(file,'utf8');
+  assert.match(text,/## 本轮成果与收获/);
+  assert.match(text,/## 下次同类任务的行动方案/);
   assert.match(text,/第64页/);assert.match(text,/回忆 Plan 0/);assert.doesNotMatch(text,/\n# 标题/);
   const restored=createScreenMemory(folder).read(started).savedReview;
   assert.deepEqual(restored.steps,input.steps);
@@ -73,7 +75,7 @@ test('已存在的非本应用文档不被覆盖，也不妨碍读取时间线',
   assert.equal(fs.readFileSync(file,'utf8'),'个人笔记');
 });
 const ai={overview:'泡茶过程中的任务分解',question:'如何安排泡茶的顺序？',steps:['画出泡茶步骤','对照原图'],refs:[1]};
-for(const protocol of ['openai','anthropic'])test(protocol+' 复盘只发送预览中的编号和摘要，验证引用并隔离屏幕分析',async t=>{
+for(const protocol of ['openai','anthropic'])test(protocol+' 复盘只发送编号和摘要，验证引用并隔离屏幕分析',async t=>{
   const {journal,add,read}=sample(t);
   add('聊天','off_task');add('第 64 页，泡茶');
   let answer=ai,calls=0,content;
@@ -111,7 +113,32 @@ test('更换配置、超时或档案变化会丢弃进行中的请求，保留�
   const next=vision.review(args);add('新观察');
   resolve({statusCode:200,data:{choices:[{message:{content:JSON.stringify(ai)}}]}});
   assert.equal((await next).status,'changed');
-  assert.ok(read().review.steps.length);
+  assert.equal(read().review.overview,'泡茶 → 新观察');
+  assert.deepEqual(read().review.steps,[]);
+});
+
+test('开发任务的回顾问题和同类任务方案共用一次请求，未发送本地私密字段',async t=>{
+  const {journal,add,read}=sample(t);
+  add('对照服务商文档核对模型名称');add('验证接口响应和错误提示');
+  const model={overview:'核对模型配置并验证调用',question:'你验证了哪些配置，哪种排查方法下次还可以用？',
+    steps:['先核对接口文档的模型标识','使用最小样例测试响应','核对错误提示是否能指出原因'],refs:[1,2]};
+  const calls=[];
+  const service=createScreenVision({},{memory:journal,request:async({body})=>{
+    calls.push(body);return {statusCode:200,data:{choices:[{message:{content:JSON.stringify(model)}}]}};
+  }});
+  service.configure(config);
+  const result=await service.review({started,digest:read().review.digest});
+  assert.deepEqual(result.draft,model);assert.equal(calls.length,1);
+  const [instruction,input]=calls[0].messages;
+  assert.match(instruction.content,/收获/);assert.match(instruction.content,/同类任务/);
+  assert.deepEqual(JSON.parse(input.content),read().review.samples);
+});
+
+test('旧版已保存的复盘仍可读档',()=>{
+  const {parseReview}=require('../backend/services/focus/api/study-review.cjs');
+  const file=path.join(__dirname,'../docs/examples/review-1797400800000.md');
+  const saved=parseReview(fs.readFileSync(file,'utf8'),'');
+  assert.ok(saved.question && saved.overview && saved.steps.length);
 });
 test('长记录只概括最近 100 条，既能接受正常换行转换，又不会覆盖外部笔记',t=>{
   const {folder,file,journal,add,read}=sample(t);

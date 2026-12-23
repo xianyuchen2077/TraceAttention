@@ -19,6 +19,15 @@ function setup(t){
 const sample={event:'observation',journal:true,assessment:'aligned',scene:'explore',
   round:1797400800000,mode:'deliver',summary:'阅读设计案例',interval:10,multiFrame:true,completed:1,skipped:0};
 
+test('自定义回应只导出选项代号，不记录用户的输入内容',t=>{
+  const {service:s}=setup(t);
+  s.start({participant:'P-01'});
+  assert(s.record({event:'response',reason:'timed',response:'custom',text:'用户输入的内容'}));
+  const row=s.query({group:'prompts'}).rows[0];
+  assert.equal(row.response,'custom');
+  assert.doesNotMatch(JSON.stringify(row),/用户输入的内容/);
+});
+
 test('未开始、已停止和重启后均不记录。编号和场次不能冒用',t=>{
   const {service:s,folder}=setup(t);
   assert.equal(s.record(sample),false);

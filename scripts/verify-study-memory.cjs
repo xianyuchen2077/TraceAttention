@@ -19,7 +19,7 @@ if (!process.versions.electron) {
       if (child.error) throw child.error;
       if (child.status !== 0) throw Error('Vision smoke failed during '+phase);
     }
-    console.log('Verified: six synthetic analyses, reminder, changed step, automatic local review, confirmed text-only AI, offline relaunch and planned next task.');
+    console.log('Verified: six synthetic analyses, reminder, changed step, one automatic text-only review, offline relaunch and planned next task.');
   } finally {fs.rmSync(profile,{force:true,recursive:true,maxRetries:10,retryDelay:200});}
 } else {
   const electron = require('electron');
@@ -74,7 +74,7 @@ if (!process.versions.electron) {
           if(typeof payload.body.messages[1].content==='string'){
             reviews++;
             assert.deepEqual(JSON.parse(payload.body.messages[1].content),summaries.map((text,i)=>({id:i+1,text})));
-            const draft={overview:'泡茶示例中的任务分解',question:'泡茶时有哪些子任务？',steps:['画出泡茶步骤','对照原图'],refs:[1]};
+            const draft={overview:'泡茶示例中的任务分解',question:'你拆出了哪些子任务，哪种排序方法最有用？',steps:['画出泡茶步骤','对照原图'],refs:[1]};
             return {statusCode:200,data:{choices:[{message:{content:JSON.stringify(draft)}}]}};
           }
           assert.equal(payload.body.messages[1].content.length,2,'Default mode must never resend older frames');
@@ -83,6 +83,7 @@ if (!process.versions.electron) {
           assert.equal(frame.image_url.url,'data:image/jpeg;base64,'+image.toJPEG(70).toString('base64'));
           requests++;
           assert.match(payload.body.messages[0].content,/summary/);
+          assert.match(payload.body.messages[0].content,/操作.*结果/);
           if(requests===3)assert.equal(JSON.parse(text.text).step,'合上材料，用自己的话解释');
           const result=requests<=2?{assessment:'off_task',summary:'unrelated private content'}:
             {assessment:'aligned',summary:summaries[requests-3]};
@@ -130,6 +131,7 @@ if (!process.versions.electron) {
       await action('use-review');
       await until(()=>js("!!document.querySelector('[data-action=start]')"),'No start confirmation for review');
       assert.match(await js("document.getElementById('view').innerText"),/画出泡茶步骤/);
+      await js("document.getElementById('enable-sampling').checked=false");
       await action('start');
       assert.equal(await js("document.querySelector('#view .focus h2')?.textContent"),'画出泡茶步骤');
       assert.equal(await js("session.queue[0]"),'对照原图');
@@ -147,6 +149,7 @@ if (!process.versions.electron) {
     await js("(()=>{const s=document.getElementById('panel-scale');s.value='150';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
     await until(scaled,'Panel did not scale to 150%');
     await js("(()=>{const s=document.getElementById('quick-task');s.selectedIndex=2;s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await js("document.getElementById('enable-sampling').checked=false");
     await action('start');
     const currentStep=()=>js("document.querySelector('#view .focus h2')?.textContent");
     const stepBeforeHide=await currentStep();assert(stepBeforeHide);
@@ -289,7 +292,7 @@ if (!process.versions.electron) {
     await until(()=>js("!!document.querySelector('#vision-endpoint:not(:disabled)')"),'Cleared form not ready');
     await configure(); // Leave in-memory credentials set; the next process must start empty.
     await action('work-current');await action('work-menu');await action('end');
-    await until(()=>js("document.getElementById('study-hint')?.innerText.includes('自测')"),'No automatic local review');
+    await until(()=>js("document.getElementById('study-hint')?.innerText.includes('本轮概览')"),'No local overview');
     await action('save-report');await action('reports');
     await until(async()=>{
       const records=getWindow('/attention/records.html');
@@ -309,24 +312,25 @@ if (!process.versions.electron) {
     const click=id=>inRecords("document.getElementById('"+id+"').click()");
     await until(()=>inRecords("!!document.querySelector('#records [data-study-id]:not([hidden])')"),'No direct link to this round');
     await inRecords("document.querySelector('#records [data-study-id]').click()");
-    await until(()=>inRecords("document.getElementById('review-overview')?.value.includes('泡茶任务的 Plan 0')"),'Missing local review');
+    await until(()=>inRecords("document.getElementById('review-source')?.textContent==='AI 复盘草稿'"),'Review was not generated automatically');
+    assert.equal(reviews,1);
+    assert.match(await inRecords("document.getElementById('review-question').value"),/子任务.*排序方法/);
+    assert.match(await inRecords("document.getElementById('review-steps').value"),/画出泡茶步骤/);
+    assert.equal(await inRecords("!!document.getElementById('review-preview')"),false);
     assert.equal(await inRecords("document.getElementById('memory-select').value"),'1797400800000');
     assert.equal(await inRecords("document.querySelectorAll('#memory-round .rhythm-chart li').length"),2);
     assert.match(await inRecords("document.querySelector('#memory-round .rhythm-chart time').textContent"),/\d\d:\d\d:30$/);
     assert.match(await inRecords("document.getElementById('memory-round').innerText"),/已完成 1.*待做 2/s);
     assert.match(await inRecords("document.getElementById('memory-round').innerText"),/还在做/);
     assert.match(await inRecords("document.getElementById('review-repeats').innerText"),/出现 3 次.*再现 1 次/);
+    await inRecords("document.getElementById('review-source').scrollIntoView({block:'start'})");
     await demo(second,'study-review');
     await inRecords("document.getElementById('review-note').value='再检查顺序';document.getElementById('review-note').dispatchEvent(new Event('input',{bubbles:true}))");
     await click('nav-records');
     await inRecords("document.querySelector('#records [data-study-id]').click()");
     assert.equal(await inRecords("document.getElementById('review-note').value"),'再检查顺序');
-    await click('review-preview');
-    await until(()=>inRecords("document.getElementById('review-send')?.getBoundingClientRect().width>0"),'Missing disclosure');
-    assert.equal(reviews,0);
-    await click('review-send');
-    await until(()=>inRecords("document.getElementById('review-adopt')?.getBoundingClientRect().width>0"),'AI review not returned');
-    await click('review-adopt');await click('review-plan');
+    assert.equal(reviews,1);
+    await click('review-plan');
     await until(()=>js("!!document.querySelector('[data-action=use-review]')"),'No saved plan on task card');
     assert.match(fs.readFileSync(path.join(memoryDir,'review-1797400800000.md'),'utf8'),/画出泡茶步骤/);
     assert(!JSON.stringify(await js("JSON.stringify(localStorage)")).includes('再检查顺序'));

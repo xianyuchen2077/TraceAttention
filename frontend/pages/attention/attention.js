@@ -74,8 +74,8 @@ async function showReviewPlan(){
     const doc=await bridge.memoryRead(started);
     if(box!==document.getElementById('pending-review') || Number(localStorage.getItem(M.reviewPlanKey))!==started)return;
     if(!doc.savedReview || doc.savedReview.stale)return;
-    box.innerHTML='<small>下次复习 · '+E(doc.goal)+'</small><p>'+E(doc.savedReview.steps[0])+'</p>'+
-      buttons(button('use-review','查看复习计划'),button('dismiss-review','从首页移除'));
+    box.innerHTML='<small>下次行动 · '+E(doc.goal)+'</small><p>'+E(doc.savedReview.steps[0])+'</p>'+
+      buttons(button('use-review','查看行动方案'),button('dismiss-review','从首页移除'));
     box.hidden=false;
   }catch{ /* Missing journals must not block starting other tasks. */ }
 }
@@ -94,9 +94,9 @@ async function showStudyHint(){
       box.hidden=false;
       if(screen==='end' && doc.review){
         const review=doc.savedReview && !doc.savedReview.stale?doc.savedReview:doc.review;
-        box.textContent='学习线索 · '+review.overview+'\n自测 · '+review.question+
-          '\n在「任务记录 → 注意力回顾」查看并安排下次复习。';
-      }else box.textContent='最近学习线索 · '+entry.at.slice(11,19)+' · '+entry.summary;
+        box.textContent='本轮概览 · '+review.overview+(review.question?'\n成果与收获 · '+review.question:'')+
+          '\n在「任务记录 → 注意力回顾」查看复盘和下次行动方案。';
+      }else box.textContent='最近的任务线索 · '+entry.at.slice(11,19)+' · '+entry.summary;
     }
   }catch{ /* The task itself stays available when the Markdown file is missing. */ }
 }
@@ -142,7 +142,7 @@ function visionPage(){
       '<label class="check"><input id="vision-multi" type="checkbox">比较连续画面（10 秒或 1 分钟）</label>'+
       '<small>同一步骤会重发最多 3 张旧图，可能增加费用。换步后不复用。</small>'+
       '<label class="check"><input id="vision-memory" type="checkbox" checked>本轮持续保存注意力回顾</label>'+
-      '<small>摘要存为本地明文 Markdown。关闭后只分析当前一步，不生成回顾文件。测试日志由数据中心单独控制。</small>'+
+      '<small>摘要存为本地明文 Markdown。配置 API 后打开新复盘，会自动发送最多 20 条摘要及编号，可能产生费用。关闭保存后只分析当前一步。测试日志由数据中心单独控制。</small>'+
       '<label class="check vision-scope"><input id="vision-consent" type="checkbox"><span id="vision-scope">同意本轮每 10 秒发送 1 张整屏截图和任务文字，在本机保存注意力回顾</span></label>'+
       button('vision-start','开始分析并收起',true):'')+
     '</fieldset>'+(state.denied && bridge.openRecordingSettings?button('vision-recording-settings','打开录屏设置'):'')+buttons(button('work-current','返回'))+'<p role="status">'+E(state.message)+'</p>');
@@ -199,6 +199,14 @@ function syncPet() {
   const key=JSON.stringify(payload);
   if(key!==petStatus) {petStatus=key;Promise.resolve(bridge?.publishStatus?.(payload)).catch(()=>{petStatus='';});}
 }
+function setupStatus(enabled,sustained) {
+  if(!enabled)return '窗口检测已关闭';
+  return sustained?'默认开启':'切换提醒已关闭';
+}
+function setupChoice(){
+  return {enabled:Boolean(document.getElementById('enable-sampling')?.checked),
+    sustained:Boolean(document.getElementById('sustained')?.checked),minutes:Number(val('frequency'))};
+}
 function scheduleControls(minutes, sustained) {
   return `<label>定时提醒<select id="frequency">${[0,1,5,15,30].map(n=>`<option value="${n}" ${n===minutes?'selected':''}>${n?'每 '+n+' 分钟':'仅手动'}</option>`).join('')}</select></label>
     <label class="check"><input id="sustained" type="checkbox" ${sustained?'checked':''}>检测开启时，切换后停留 1 分钟提醒</label>`;
@@ -248,7 +256,7 @@ function keepTask(){
 }
 function goto(next) {
   const journal=vision?.state().memoryId;
-  const inRound=journal && journal===session?.started && ['work','complete','choose-change','check','help'].includes(next);
+  const inRound=journal && journal===session?.started && ['work','complete','choose-change','check','custom-check','help'].includes(next);
   if(!inRound && ((screen==='work' && next!=='work') || journal))vision?.stop();
   if(next!=='work')distractedUntil=0;
   if(next==='pause')clearTarget();
@@ -335,6 +343,54 @@ function mini(title, body, kicker='') {
   return (kicker ? '<small class="kicker">'+E(kicker)+'</small>' : '')+'<h1>'+E(title)+'</h1>'+body;
 }
 const buttons=(...children)=>'<div class="actions">'+children.join('')+'</div>';
+const keepResponse='<label class="check"><input type="checkbox" id="keep-check">把这次回应加入本轮回顾</label>';
+function toggleCustomCheck(open){
+  const keep=document.getElementById('keep-check')?.checked;
+  goto(open?'custom-check':'check');
+  const checkbox=document.getElementById('keep-check');
+  if(checkbox)checkbox.checked=Boolean(keep);
+  if(open)document.getElementById('custom-response')?.focus();
+  else view.querySelector?.('[data-action="custom-check"]')?.focus();
+}
+function workMenu(mode) {
+  function item(action,label,hint,path) {
+    const icon='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+    return '<div class="menu-item"><button type="button" data-action="'+action+'" aria-describedby="tip-'+action+'">'+
+      icon+label+'</button><span id="tip-'+action+'" role="tooltip">'+hint+'</span></div>';
+  }
+  const group=(id,title,...items)=>'<section aria-labelledby="group-'+id+'"><h2 id="group-'+id+'">'+title+
+    '</h2><div class="menu-row">'+items.join('')+'</div></section>';
+  const extra=mode==='recall'
+    ?item('recall','自由回忆','先凭记忆写下内容，再查看线索。','M9 18h6m-5 3h4M8 15c0-3-3-3-3-7a7 7 0 0 1 14 0c0 4-3 4-3 7Z')
+    :mode==='deliver'
+      ?item('work-progress','记录进展','写下这一轮已经完成的成果。','M4 20V9m7 11V4m7 16v-7')
+      :'';
+  return '<div class="work-menu"><div class="menu-heading"><h1>更多操作</h1>'+
+    item('work-current','返回任务','回到当前步骤，继续本轮任务。','M20 12H4m7-7-7 7 7 7')+'</div>'+
+    group('task','任务工具',
+      item('edit','修改目标','调整任务模式、目标或当前步骤。','M13 5H4v15h15v-9M10 14l1-4 8-8 3 3-8 8Z'),
+      item('work-branches','暂存想法','记下临时想法，稍后取回。','M4 3h16v12l-6 6H4ZM14 21v-6h6M8 8h8m-8 4h4'),extra)+
+    group('attention','检测与提醒',
+      item('work-samples','窗口活动','开关窗口检测，查看切换次数。','M2 4h20v16H2ZM2 9h20M6 6.5h.3m3.7 0h.3'),
+      item('work-timer','提醒设置','设置定时提醒或窗口切换提醒。','M4 17h16l-2-4V9a6 6 0 0 0-12 0v4ZM10 20q2 3 4 0M12 3V1'),
+      item('work-history','提醒记录','查看本轮提醒和你的回应。','M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2'))+
+    group('session','暂停与结束',
+      item('pause','休息 / 切换','记下停在哪一步，保存后再离开。','M8 5v14M16 5v14'),
+      item('end','结束并回顾','核对完成情况，再决定是否保存回顾。','M5 22V3m0 1q4-3 8 0t8 0v10q-4 3-8 0t-8 0'))+
+    '</div>';
+}
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && !event.isComposing){
+    if(screen==='custom-check'){event.preventDefault();toggleCustomCheck(false);return;}
+    for(const item of view.querySelectorAll('.menu-item:hover, .menu-item:focus-within'))item.dataset.dismissed='true';
+  }
+});
+for(const type of ['pointerover','focusin']){
+  document.addEventListener(type,event=>{
+    const item=event.target.closest('.menu-item');
+    if(item && !item.contains(event.relatedTarget))delete item.dataset.dismissed;
+  });
+}
 function render() {
   view.scrollTop=0; syncPet();
   if (screen === 'inbox') {
@@ -362,10 +418,12 @@ function render() {
   } else if (screen==='plan') {
     view.innerHTML=mini('从哪一小步开始？',field('step',M.modes[draft.mode].step,draft.step)+'<details><summary>安排后续步骤</summary>'+field('queue','每行一步，之后可调整',(draft.queue||[]).join('\n'),true)+'</details><details><summary>添加成功线索</summary>'+field('success','怎样算完成？',draft.success)+'</details>'+buttons(button(session?'start':'setup',session?'应用修改':'下一步',true),button('choose-goal','‹ 返回')));
   } else if(screen==='setup') {
+    const {enabled,sustained,minutes}=draft.detection ?? {enabled:true,sustained:true,minutes:0};
     view.innerHTML=mini('准备开始',`<p class="note setup-preview"><strong>${E(draft.goal)}</strong><span>第一步 · ${E(draft.step)}${draft.queue?.length?'（共 '+(1+draft.queue.length)+' 步）':''}</span></p>`+
       buttons(button('start','开始执行',true),button('return-plan','编辑步骤'),button('home','重选任务'))+
       '<details><summary>查看完整计划</summary>'+stepList([draft.step,...(draft.queue || [])])+'</details>'+
-      '<details><summary>检测与提醒 · 默认关闭</summary><label class="check"><input id="enable-sampling" type="checkbox">授权读取前台应用及窗口标题</label>'+scheduleControls(0,false)+
+      '<details><summary>检测与提醒 · <span id="setup-status">'+setupStatus(enabled,sustained)+'</span></summary>'+
+      '<label class="check"><input id="enable-sampling" type="checkbox"'+(enabled?' checked':'')+'>授权读取前台应用及窗口标题</label>'+scheduleControls(minutes,sustained)+
       '<p>执行期间约每 10 秒读取。窗口标题仅暂留内存；任务步骤自动保存在本机；统计和自述仅在保存返回点或报告时写入。</p></details>');
   } else if (screen === 'work') {
     const more=button('work-menu','更多操作');
@@ -382,18 +440,24 @@ function render() {
       view.innerHTML=visionPage();
       VisionSettings.setProvider('vision',VisionSettings.providerId(vision.state()),false);
     } else if(workPage==='menu'){
-      view.innerHTML=mini('接下来要做什么？',buttons(button('work-branches','暂存旁支'),button('work-samples','活动线索'),button('work-timer','定时检查'),button('work-history','提醒记录'),session.mode==='recall'?button('recall','自由回忆'):session.mode==='deliver'?button('work-progress','交付进展'):'',button('edit','修改目标'),button('pause','休息 / 切换'),button('end','结束回顾'),back));
+      view.innerHTML=workMenu(session.mode);
     } else if(workPage==='branches'){
-      view.innerHTML=mini('暂存旁支',field('branch','想到什么？')+buttons(button('park','暂存',true),back)+session.branches.map((b,i)=>`<div class="row"><span>${E(b)}</span><button data-branch="${i}">取回</button></div>`).join(''));
+      view.innerHTML=mini('暂存想法',field('branch','想到什么？')+buttons(button('park','暂存',true),back)+session.branches.map((b,i)=>`<div class="row"><span>${E(b)}</span><button data-branch="${i}">取回</button></div>`).join(''));
     } else if(workPage==='history'){
       view.innerHTML=mini('本轮提醒记录',back+reminderHistory(session));
     } else if(workPage==='timer'){
-      view.innerHTML=mini('多久检查一次？',scheduleControls(interval,session.settings.sustained)+back);
+      view.innerHTML=mini('提醒设置',scheduleControls(interval,session.settings.sustained)+back);
     } else if(workPage==='progress'){
-      view.innerHTML=mini('交付进展',field('progress','目前已产出什么？',session.progress)+buttons(button('progress','更新进展',true),back));
+      view.innerHTML=mini('记录进展',field('progress','目前已产出什么？',session.progress)+buttons(button('progress','更新进展',true),back));
     } else if(workPage==='samples'){
-      view.innerHTML=mini('本机活动线索',buttons(button('sampling',sampling?'关闭采样':'启用本机采样',true),back)+'<p>约每 10 秒读取前台应用和窗口标题。</p><div id="samples"></div>');renderSamples();
+      view.innerHTML=mini('窗口活动',buttons(button('sampling',sampling?'关闭窗口检测':'开启窗口检测',true),back)+'<p>约每 10 秒读取前台应用和窗口标题。</p><div id="samples"></div>');renderSamples();
     }
+  } else if(screen==='custom-check'){
+    view.innerHTML=mini('自定义回应',
+      '<label for="custom-response" class="response-label">你刚才在做什么？<small id="response-length">0 / 120</small></label>'+
+      '<textarea id="custom-response" maxlength="120" placeholder="例如，正在和同学核对课件里的例题。" aria-describedby="response-hint"></textarea>'+
+      keepResponse+'<small id="response-hint">未勾选时，不保存这段文字。</small>'+
+      buttons(button('custom','确认并继续',true),button('cancel-custom','取消')));
   } else if (screen === 'check' || screen === 'help') {
     // In journal mode later observations may arrive while a reminder is pending.
     const nodes=reminder==='visual'?session.rhythm.slice(0,visualNode+1):[];
@@ -402,7 +466,9 @@ function render() {
     view.innerHTML = hero('注意力检查',screen==='help'?'把下一步变小一点':looping?'好像试了几次，要换个思路吗？':reminder==='visual'?'刚才这段时间，你在做什么？':reminder==='activity'?'切换后停留了一会儿，仍与目标有关吗？':'现在的活动和目标有什么关系？',session.goal+' · 当前步骤：'+session.step)+hint+card(screen==='help'?'可编辑建议':'由你决定',
       screen==='help' ? field('suggestion','试试这个起点','先花两分钟开始：'+session.step)+button('apply-help','采用这一步',true)+button('back','拒绝 / 稍后') :
       (reminder==='visual'?'<p>'+(looping?'画面出现反复尝试的线索。':'连续两次画面可能偏离当前步骤。查资料也可能触发，请按实际情况核对。')+(vision?.state().memoryId?'核对时暂停，收起后继续记录。':'屏幕分析已停止。')+'</p>':'')+
-      '<label class="check"><input type="checkbox" id="keep-check">把这次回应加入本轮回顾</label><div class="actions">'+(reminder==='visual'?button('misclassified','判断有误，仍在做任务'):'')+button('refocus',targetApp?'回到 '+E(targetApp)+' · 继续这步':reminderOrigin?'切回刚才的 '+E(reminderOrigin.app):'回到当前步骤',true)+button('continuing',looping?'继续试试':'还在做')+(reminder==='visual'?button('thinking','在思考')+button('exploring','查资料')+button('stuck','卡住了'):'')+button('distracted','我刚走神了')+button('help','需要帮助')+button('pause','休息或切换')+button('back','跳过')+button('later','稍后提醒')+'</div>');
+      keepResponse+'<div class="actions">'+(reminder==='visual'?button('misclassified','判断有误，仍在做任务'):'')+button('refocus',targetApp?'回到 '+E(targetApp)+' · 继续这步':reminderOrigin?'切回刚才的 '+E(reminderOrigin.app):'回到当前步骤',true)+button('continuing',looping?'继续试试':'还在做')+(reminder==='visual'?button('thinking','在思考')+button('exploring','查资料')+button('stuck','卡住了'):'')+
+      '<button type="button" data-action="custom-check" title="填写其他情况，说明你正在做什么">自定义</button>'+
+      button('distracted','我刚走神了')+button('help','需要帮助')+button('pause','休息或切换')+button('back','跳过')+button('later','稍后提醒')+'</div>');
   } else if (screen === 'pause' || screen === 'anchor') {
     const held=screen==='anchor';
     view.innerHTML=hero('返回锚点',held?'上次留在这里':'留一条回来的路',session.goal)+card(M.modes[session.mode].name,
@@ -463,7 +529,7 @@ function render() {
         mac && detector === 'denied' && bridge?.revealCurrentApp ? button('reveal-app','定位当前应用') : '',
         button('sampling','重新检测'), retryOnReturn ? button('cancel-retry','关闭检测') : '')+'</section>');
     }
-    view.insertAdjacentHTML('afterbegin',`<button id="pending-check" data-action="check" ${reminder?'':'hidden'}>小猫提醒 · 现在核对</button>`);
+    view.insertAdjacentHTML('afterbegin',`<button id="pending-check" data-action="check" title="打开待处理的注意力提醒" ${reminder?'':'hidden'}>小猫提醒 · 现在核对</button>`);
   }
 }
 
@@ -518,6 +584,11 @@ function finish(save) {
   session=null; beforeFinish=null; resetLive(); goto('inbox');
 }
 document.addEventListener('input',event=>{
+  if(screen==='custom-check' && event.target.id==='custom-response'){
+    document.getElementById('response-length').textContent=event.target.value.length+' / 120';
+    notice.textContent='';
+    return;
+  }
   if(screen!=='work' || workPage!=='vision' || !['vision-endpoint','vision-protocol','vision-model','vision-key'].includes(event.target.id))return;
   if(event.target.id==='vision-endpoint' || event.target.id==='vision-protocol')document.getElementById('vision-key').value='';
   const hint=document.getElementById('vision-destination');
@@ -526,6 +597,11 @@ document.addEventListener('input',event=>{
   if(consent)consent.checked=false;
 });
 document.addEventListener('change',event=>{
+  if(screen==='setup' && ['enable-sampling','sustained'].includes(event.target.id)){
+    const {enabled,sustained}=setupChoice();
+    document.getElementById('setup-status').textContent=setupStatus(enabled,sustained);
+    return;
+  }
   if(screen==='work' && workPage==='vision' && event.target.id==='vision-provider'){
     VisionSettings.setProvider('vision',event.target.value,true);
     const consent=document.getElementById('vision-consent');
@@ -582,25 +658,35 @@ document.addEventListener('click',async event=>{
       session.undoStep=null;session.separateStep=false;
       session.branches.push(session.step);session.previous=session.step;session.step=next;keepTask();logUsage('branch');render();return;
     }
-    const returnOrigin=screen==='check'?reminderOrigin:null;
-    if (screen==='check') {
-      const response={misclassified:'判断有误，仍在做任务',thinking:'在思考',exploring:'查资料',stuck:'卡住了',continuing:reminder==='activity'?'相关，继续':'还在做',refocus:'我想回到任务',distracted:'我刚走神了',help:'需要帮助',pause:'休息或切换',back:'跳过',later:'稍后提醒'}[target.dataset.action];
+    const action=target.dataset.action;
+    if(action==='custom-check' && screen==='check'){toggleCustomCheck(true);return;}
+    if(action==='cancel-custom' && screen==='custom-check'){toggleCustomCheck(false);return;}
+    const custom=screen==='custom-check' && action==='custom';
+    const returnOrigin=screen==='check'||custom ? reminderOrigin : null;
+    if (screen==='check'||custom) {
+      const response=custom ? val('custom-response').trim() : {misclassified:'判断有误，仍在做任务',thinking:'在思考',exploring:'查资料',stuck:'卡住了',continuing:reminder==='activity'?'相关，继续':'还在做',refocus:'我想回到任务',distracted:'我刚走神了',help:'需要帮助',pause:'休息或切换',back:'跳过',later:'稍后提醒'}[target.dataset.action];
+      if(custom && (!response || response.length>120)){
+        notice.textContent='请填写 1 至 120 个字符的回应。';
+        document.getElementById('custom-response')?.focus?.();
+        return;
+      }
       if(response){
         const keep=Boolean(document.getElementById('keep-check')?.checked);
         if(reminder)logUsage('response',{reason:reminder,reference:session.reminderLog.at(-1)?.triggeredAt,
           response:keep?target.dataset.action:undefined});
         reminderOrigin=null;
         if(target.dataset.action!=='refocus')releaseOrigin(returnOrigin);
-        if(document.getElementById('keep-check')?.checked){
+        if(keep){
           session.checks.push(response);
-          if(reminder==='visual'){
+          if(reminder==='visual' && !custom){
             const mark={misclassified:'working',continuing:'working',thinking:'thinking',exploring:'exploring',stuck:'stuck',distracted:'wandering'}[target.dataset.action];
             M.rhythm.mark(session.rhythm[visualNode],mark);
             const node=session.rhythm[visualNode];
             if(mark && node)logUsage('mark',{scene:node.scene,reference:node.at,mark});
           }
         }
-        if(reminder){M.answerReminder(session,response,Boolean(document.getElementById('keep-check')?.checked));reminder=null;cooldown=Date.now()+300000;}
+        if(reminder){M.answerReminder(session,response,keep);reminder=null;cooldown=Date.now()+300000;}
+        if(custom){goto('work');return;}
       }
     }
     if(target.dataset.action?.startsWith('work-')) {
@@ -626,7 +712,9 @@ document.addEventListener('click',async event=>{
           notice.textContent='复盘已更改，请到注意力回顾重新读档。';void showReviewPlan();break;
         }
         const [step,...queue]=doc.savedReview.steps;
-        draft={mode:'recall',goal:doc.goal,step,queue,items:[],success:'',reviewId:started};
+        const source=[...saved.reports,saved.anchor,saved.backup,saved.active].find(item=>item?.started===started);
+        const mode=Object.hasOwn(M.modes,source?.mode)?source.mode:'explore';
+        draft={mode,goal:doc.goal,step,queue,items:[],success:'',reviewId:started};
         goto('setup');break;
       }
       case 'resume-active':
@@ -653,11 +741,10 @@ document.addEventListener('click',async event=>{
         capturePlan();const suggested=M.suggest(draft.items);
         draft.items.forEach((item,i)=>item.group=target.dataset.action==='suggest'?suggested[i]:'待整理');render();break;
       }
-      case 'return-plan':goto('plan');break;
+      case 'return-plan':draft.detection=setupChoice();goto('plan');break;
       case 'setup':capturePlan();M.start(draft);goto('setup');break;
       case 'start': {
-        const wantsSampling=Boolean(document.getElementById('enable-sampling')?.checked);
-        const minutes=Number(val('frequency')), sustained=Boolean(document.getElementById('sustained')?.checked);
+        const {enabled:wantsSampling,minutes,sustained}=setupChoice();
         capturePlan();const confirmed=M.start(draft);
         if (session) {
           const newBranches=confirmed.branches.filter(x=>!session.items.some(i=>i.group==='旁支'&&i.raw===x));

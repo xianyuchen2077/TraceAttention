@@ -118,7 +118,10 @@ if (!process.versions.electron) {
       document.querySelector('[data-mode="explore"]').click(); click('choose-step');
       document.getElementById('step').value = '检查后台提醒';
       click('setup');
-      if (document.getElementById('enable-sampling').checked) throw Error('Sampling was not disabled');
+      const sampling=document.getElementById('enable-sampling');
+      if (!sampling.checked || !document.getElementById('sustained').checked || document.getElementById('frequency').value!=='0')
+        throw Error('Unexpected detection or reminder defaults');
+      sampling.click(); // First exercise only the timed reminder, without accessing the desktop.
       document.getElementById('frequency').value = '1'; click('start');
       if (!document.querySelector('#live-summary')) throw Error('Session was not started');
     })()`);
@@ -190,8 +193,8 @@ if (!process.versions.electron) {
       click('plan'); document.querySelector('[data-mode="deliver"]').click();
       document.querySelector('#goal').value='合成活动验收'; click('choose-step');
       document.querySelector('#step').value='检查活动提醒'; click('setup');
-      document.querySelector('#sustained').checked=true;
-      document.querySelector('#enable-sampling').checked=true;
+      if(!document.querySelector('#sustained').checked || !document.querySelector('#enable-sampling').checked)
+        throw Error('New task did not use the default activity settings');
       click('start');
     })()`);
     await panelJS('window.traceattention.hidePanel()');
@@ -224,7 +227,8 @@ if (!process.versions.electron) {
       const recent = Array.from(select.options).find(item => item.dataset.goal === '合成活动验收');
       if (!recent) throw Error('Finished task was not available for reuse');
       select.value=recent.value; select.dispatchEvent(new Event('change', {bubbles:true}));
-      if (document.getElementById('enable-sampling').checked) throw Error('Reuse inherited screen consent');
+      if (!document.getElementById('enable-sampling').checked || !document.getElementById('sustained').checked)
+        throw Error('Reused task did not use the new task defaults');
       document.querySelector('[data-action=start]').click();
     })()`);
     const loaded = new Promise(resolve => panel.webContents.once('did-finish-load',resolve));

@@ -51,6 +51,7 @@ if (!process.versions.electron) {
         select.dispatchEvent(new Event('change',{bubbles:true}));
       };
       const click=(action,error=false)=>{
+        if(action==='start')el('enable-sampling').checked=false; // No desktop reads in the workflow test.
         const b=document.querySelector('[data-action="'+action+'"]');
         check(b,'Missing '+action);b.click();
         check(error || !el('notice').innerText,el('notice').innerText);

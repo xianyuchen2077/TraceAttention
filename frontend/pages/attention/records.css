@@ -130,8 +130,13 @@ section > strong { font-size: 19px; line-height: 1.4; }
 }
 #review input, #review textarea { width: 100%; resize: vertical; margin-top: 4px; display: block; }
 #review button:enabled:hover { background: var(--lemon); border-color: var(--ink); }
-#review #review-plan, #review #review-send { background: var(--ink); color: var(--surface); }
-#review-consent, #review-suggestion { padding: 12px; margin: 10px 0; font-size: 14px; background: var(--surface); border: 1px solid var(--ink); border-radius: 12px; }
+#review #review-plan { background: var(--ink); color: var(--surface); }
+#review-suggestion { padding: 12px; margin: 10px 0; font-size: 14px; background: var(--surface); border: 1px solid var(--ink); border-radius: 12px; }
+#review-evidence { margin: 8px 0; font-size: 13px; }
+#review-evidence summary { padding: 7px 10px; }
+#review-result, #review-samples { white-space: pre-line; }
+#review label small { font-weight: 400; display: inline-block; }
+#review textarea { line-height: 1.55; }
 #review-samples { max-height: 13em; overflow: auto; padding: 8px; background: var(--paper); }
 #review-message:not(:empty), #review-save-status:not(:empty) { margin: 9px 0; padding: 6px 10px; font-size: 14px; background: var(--lemon); border-radius: 7px; }
 

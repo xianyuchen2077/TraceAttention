@@ -43,7 +43,7 @@
       </div>
       <div id="memory-page" hidden>
         <h1>注意力回顾<span class="cat-eyes" aria-hidden="true"></span></h1>
-        <p class="intro">按轮次查看任务进度、我的节奏和学习摘要。AI 生成的内容请对照课件核实。</p>
+        <p class="intro">按轮次查看任务进度、我的节奏和复盘。已配置 API 时，打开未保存的复盘会自动发送最多 20 条有效摘要及编号，可能产生费用。</p>
         <div class="memory-actions">
           <select id="memory-select" aria-label="选择注意力回顾"></select>
           <button id="memory-refresh" type="button">重新读档</button>
@@ -57,34 +57,29 @@
             <p id="review-scope"></p>
             <h2>反复出现的内容</h2>
             <p id="review-repeats"></p>
-            <small>相同页码或相同摘要会合并。次数无法代表时长或掌握程度。</small>
+            <small>相同页码或相同摘要会合并。次数不代表投入时长或完成度。</small>
           </section>
           <div class="review-heading"><h2 id="review-source">本地复盘草稿</h2>
-            <button id="review-preview" type="button">用 AI 整理…</button>
+            <button id="review-retry" type="button" hidden>重试</button>
           </div>
-          <div id="review-consent" hidden>
-            <strong>核对将要发送的文字</strong>
-            <p id="review-recipient"></p>
-            <p>本次只发送下列编号和摘要，可能产生费用。请先检查有无隐私信息。</p>
+          <p id="review-message" role="status"></p>
+          <details id="review-evidence" hidden>
+            <summary>查看 AI 参考的摘要</summary>
             <p id="review-samples"></p>
-            <button id="review-send" type="button">确认发送一次</button>
-            <button id="review-cancel" type="button">取消</button>
-          </div>
+          </details>
           <div id="review-suggestion" hidden>
             <strong>AI 建议 · 请核实</strong>
             <p id="review-result"></p>
-            <button id="review-adopt" type="button">替换总结、自测和步骤</button>
-            <button id="review-dismiss" type="button">保留原稿</button>
+            <button id="review-adopt" type="button">采用 AI 草稿</button>
+            <button id="review-dismiss" type="button">保留当前内容</button>
           </div>
-          <p id="review-message" role="status"></p>
-          <label>学习内容<textarea id="review-overview" rows="3" maxlength="600"></textarea></label>
-          <label>合上课件，试着回答<textarea id="review-question" rows="2" maxlength="300"></textarea></label>
-          <label>我的疑问（可选，仅存本地）<input id="review-note" maxlength="400" placeholder="例如，Plan 0 如何表示先后顺序？"></label>
-          <label>下次复习 · 每行一步，最多 8 步<textarea id="review-steps" rows="4"></textarea></label>
+          <label>本轮概览<textarea id="review-overview" rows="3" maxlength="600"></textarea></label>
+          <label>本轮成果与收获<textarea id="review-question" rows="3" maxlength="300" placeholder="这一轮完成了什么？哪些做法值得保留？"></textarea></label>
+          <label>我的疑问（可选，仅存本地）<input id="review-note" maxlength="400" placeholder="还有哪些问题需要进一步验证？"></label>
+          <label>下次同类任务的行动方案 <small>每行一步，最多 8 步</small><textarea id="review-steps" rows="5" placeholder="写下下次可以直接执行的步骤"></textarea></label>
           <div class="actions">
             <button id="review-plan" type="button">保存并放到首页</button>
             <button id="review-save" type="button">只保存复盘</button>
-            <button id="review-reset" type="button">重新生成本地草稿</button>
           </div>
           <p id="review-save-status" role="status"></p>
           <small>保存会更新本轮的复盘文件。首页只显示最近放入的计划，开始前可编辑。</small>
@@ -137,6 +132,7 @@
       </div>
       <div id="api-page" hidden>
         <h1>API 设置<span class="cat-eyes" aria-hidden="true"></span></h1>
+        <p class="intro">配置后打开未保存的注意力回顾时，应用将自动向所选服务发送最多 20 条有效摘要及编号生成复盘，可能产生费用。此次请求不含截图、手写回应和个人疑问。</p>
         <p class="intro">选择服务商后填写对应的 API 密钥。可修改模型 ID，连续画面需要支持多图的模型。配置仅本次运行有效。</p>
         <p id="api-status" role="status"></p>
         <button id="api-reload" type="button" hidden>重新载入配置</button>

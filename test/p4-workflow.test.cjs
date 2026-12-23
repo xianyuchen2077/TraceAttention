@@ -25,6 +25,83 @@ const fresh=()=>{const data=mem();M.write(data,{anchor:old});return data};
 const prepare=(u)=>u.run('session=M.start({...M.starters[1],items:[]},202);goto("work");goto("pause")');
 
 const begin=u=>u.run('session=M.start({...M.starters[0],items:[]},101);goto("work")');
+test('新任务默认勾选窗口检测和切换提醒，定时仅手动，编辑步骤保留本轮选择',async()=>{
+  const u=ui(mem());
+  u.run('draft={...M.starters[0],items:[]};goto("setup")');
+  const checked=id=>new RegExp('id="'+id+'"[^>]*checked').test(u.view.innerHTML);
+  assert.ok(checked('enable-sampling') && checked('sustained'));
+  assert.match(u.view.innerHTML,/默认开启/);
+  assert.match(u.view.innerHTML,/value="0" selected>仅手动/);
+  assert.equal(u.run('sampling'),false);
+  await u.click('return-plan',{'enable-sampling':false,sustained:false,frequency:'5'});
+  await u.click('setup');
+  assert.ok(!checked('enable-sampling') && !checked('sustained'));
+  assert.doesNotMatch(u.view.innerHTML,/默认开启/);
+  assert.match(u.view.innerHTML,/value="5" selected/);
+  await u.click('start',{'enable-sampling':false,sustained:false,frequency:'5'});
+  assert.equal(u.run('sampling'),false);
+  assert.equal(u.run('session.settings.sustained'),false);
+});
+test('自定义检查可取消，拒绝空白，勾选后原文进入回顾并按纯文本展示',async()=>{
+  const s=mem(),u=ui(s);
+  begin(u);await u.click('check');
+  assert.match(u.view.innerHTML,/data-action="custom-check"/);
+  await u.click('custom-check');
+  assert.match(u.view.innerHTML,/id="custom-response"/);
+  await assert.rejects(u.click('custom',{'custom-response':'  '}),/请填写/);
+  await u.click('cancel-custom');
+  assert.equal(u.run('screen'),'check');
+  assert.equal(u.run('session.checks.length'),0);
+  await u.click('custom-check');
+  await u.click('custom',{'custom-response':'  核对 <图表>  ','keep-check':true});
+  assert.equal(u.run('session.step'),writing.step);
+  assert.equal(u.run('screen'),'work');
+  await u.click('work-menu');await u.click('end');await u.click('save-report');
+  assert.deepEqual(M.read(s).reports[0].checks,['核对 <图表>']);
+  await u.click('reports');
+  assert.match(u.view.innerHTML,/核对 &lt;图表&gt;/);
+});
+test('自动提醒仅提交一次自定义回应，测试日志不收录正文，未勾选不保存内容',async()=>{
+  for(const reason of ['timed','activity','visual'])for(const keep of [false,true]){
+    const logs=[],u=ui(mem(),false,{researchEvent:(_,row)=>logs.push(row)});
+    begin(u);u.run('testSession={id:"test"};issueReminder("'+reason+'")');
+    await u.click('check');await u.click('custom-check');await u.click('cancel-custom');
+    assert.equal(u.run('reminder'),reason);
+    assert.equal(u.run('session.reminders.answered'),0);
+    await u.click('custom-check');
+    await u.click('custom',{'custom-response':'在核对另一份资料','keep-check':keep});
+    assert.equal(u.run('session.reminders.answered'),1);
+    assert.equal(u.run('session.reminderLog[0].response'),keep?'在核对另一份资料':undefined);
+    assert.equal(u.run('session.checks.length'),keep?1:0);
+    assert.equal(u.run('reminder'),null);
+    const answers=logs.filter(row=>row.event==='response');
+    assert.equal(answers.length,1);
+    assert.equal(answers[0].response,keep?'custom':undefined);
+    assert.doesNotMatch(JSON.stringify(logs),/另一份资料/);
+  }
+});
+test('更多操作按用途分组，三种模式各自保留可用操作和简短提示', async()=>{
+  for(const [index,extra] of ['work-progress','recall',null].entries()){
+    const u=ui(mem());
+    u.run('session=M.start({...M.starters['+index+'],items:[]},101);goto("work")');
+    await u.click('work-menu');
+    const html=u.view.innerHTML;
+    const actions=s=>Array.from(s.matchAll(/data-action="([^"]+)"/g),m=>m[1]).filter(id=>id!=='check');
+    const groups=Array.from(html.matchAll(/<section[^>]*>(.*?)<\/section>/gs),m=>actions(m[1]));
+    assert.deepEqual(groups,[
+      ['edit','work-branches',...(extra?[extra]:[])],
+      ['work-samples','work-timer','work-history'],['pause','end']
+    ]);
+    assert.equal(actions(html).length,extra?9:8);
+    for(const id of actions(html)){
+      assert.ok(html.includes('aria-describedby="tip-'+id+'"'),id);
+      assert.match(html,new RegExp('id="tip-'+id+'" role="tooltip">[^<]{4,26}<'));
+    }
+    await u.click('work-current');
+    assert.match(u.view.innerHTML,/完成这步/);
+    assert.equal(u.run('session.started'),101);
+  }
+});
 test('未启用 AI 时也能记录任务暂停、续接、完成和撤销，日志不带任务原文',async()=>{
   const logs=[],s=mem(),u=ui(s,false,{researchEvent:(_,row)=>logs.push(row)});
   u.run('testSession={id:"session"}');

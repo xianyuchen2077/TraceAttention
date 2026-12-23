@@ -53,8 +53,8 @@ const StudyMemoryReader=(()=>{
     const front=document.createElement('section');
     front.append(node('strong',doc.review?'观察记录':goal));
     const last=entries.findLast(entry=>entry.summary);
-    if(last)front.append(node('h2','最近的学习线索 · '+last.at),node('p',last.summary));
-    else front.append(node('p','还没有可确认的学习摘要。'));
+    if(last)front.append(node('h2','最近的任务线索 · '+last.at),node('p',last.summary));
+    else front.append(node('p','暂无可供复盘的有效摘要，本轮不会调用 AI。'));
     const timeline=document.createElement('ol');
     for(const entry of entries.slice().reverse()){
       const item=document.createElement('li');

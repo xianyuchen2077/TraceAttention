@@ -28,7 +28,7 @@ const SYSTEM = [
 ].join('');
 const CLASSIFY=SYSTEM+'只返回一个英文分类，不转录屏幕内容。';
 const JOURNAL_FORMAT='只返回 JSON 对象 {"assessment":"aligned|mixed|off_task|uncertain","summary":"简短中文摘要"}。assessment 只选其中一个值。';
-const SUMMARY_SCOPE='仅在当前画面为 aligned 或 mixed 时概括与任务相关的学习主题，若清晰可见，注明章节、页码或图号。'+
+const SUMMARY_SCOPE='仅在当前画面为 aligned 或 mixed 时，概括与任务相关的操作、对象和可见结果。阅读材料时可注明清晰可见的章节、页码或图号。'+
   '摘要不超过 60 个汉字，不猜测进度、掌握程度或不可见信息。不转录原文、身份、聊天、链接、密钥或私人信息。'+
   '无关、模糊或涉及隐私时 summary 为空字符串。';
 function screenPrompt(multiFrame,journal){

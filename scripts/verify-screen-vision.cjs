@@ -119,6 +119,7 @@ if (!process.versions.electron) {
     panel.reload();await loaded;debuggerClient.detach();
     await cat();await until(()=>panel.isVisible(),'Task card did not open');
     await js("(()=>{const s=document.getElementById('quick-task');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await js("document.getElementById('enable-sampling').checked=false");
     await action('start');
     const currentStep=()=>js("document.querySelector('#view .focus h2')?.textContent");
     const stepBeforeHide=await currentStep();assert(stepBeforeHide);
@@ -297,6 +298,7 @@ if (!process.versions.electron) {
     review.close();
     await until(()=>review.isDestroyed(),'Records window stayed open');
     await js("(()=>{const s=document.getElementById('quick-task');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await js("document.getElementById('enable-sampling').checked=false");
     await action('start');await action('vision-open');
     await until(()=>js("!!document.querySelector('#vision-consent:not(:disabled)')"),'Second task did not request fresh consent');
     assert.equal(await js("document.getElementById('vision-consent').checked"),false);

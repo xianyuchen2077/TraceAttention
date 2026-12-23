@@ -19,6 +19,7 @@ const labels = {
 const reasons = {visual:'画面核对', activity:'窗口切换', timed:'定时检查'};
 const modes = {explore:'发散探索',recall:'学习回忆',deliver:'完成交付'};
 const responses = {
+  custom:'自定义回应',
   misclassified:'判断有误',thinking:'在思考',exploring:'查资料',stuck:'卡住了',continuing:'还在做',
   refocus:'回到任务',distracted:'走神了',help:'需要帮助',pause:'休息或切换',back:'跳过',later:'稍后提醒'
 };

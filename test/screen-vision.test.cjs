@@ -22,6 +22,34 @@ function fixture() {
   return {state,electron,options,service,task,make};
 }
 
+test('四种屏幕分析都考虑边缘线索和操作意图，可能偏离仍交给原有提醒逻辑',async()=>{
+  for(const multiFrame of [false,true])for(const memory of [false,true]){
+    const {state,options,make,task}=fixture();
+    const rows=[];
+    options.memory={append:row=>rows.push(row)};
+    const service=make();
+    service.configure(config);
+    service.start({...task,started:100,multiFrame,memory});
+    const fields=multiFrame?{relation:'off_task',change:'explore',novelty:'new'}:{assessment:'off_task'};
+    state.answer=memory?JSON.stringify({...fields,summary:'不应保存的通知内容'}):multiFrame?JSON.stringify(fields):'off_task';
+    for(let i=0;i<2;i++){
+      state.time+=60000;
+      const result=await service.analyze();
+      assert.equal(result.assessment,'off_task');
+      assert.equal(result.scene ?? result.assessment,'off_task');
+    }
+    const prompt=state.requests.at(-1).body.system;
+    for(const clue of ['桌宠','菜单栏','边角通知','状态栏通知','操作意图','禁止转录文字','禁止猜测用户视线']){
+      assert.ok(prompt.includes(clue),clue);
+    }
+    assert.doesNotMatch(prompt,/忽略桌宠/);
+    assert.equal(prompt.includes('summary'),memory);
+    if(multiFrame)assert.match(prompt,/时钟.*情绪.*心理状态/);
+    assert.equal(rows.length,memory?2:0);
+    assert(!JSON.stringify(rows).includes('通知内容'));
+  }
+});
+
 test('explicit start anchors the display and waits until analyze; host rate limit survives restarts',async t=>{
   const {service,state,task}=fixture(t);
   assert.equal(service.start(task).status,'unconfigured');

@@ -4,23 +4,29 @@ TraceAttention 是一只悬浮在 Windows 或 macOS 桌面上的黑猫。单击�
 
 <img src="frontend/pages/attention-pet/icon.png" width="96" alt="TraceAttention 黑猫应用图标">
 
-**TraceAttention 2.6.0 · Windows x64 / macOS Apple 芯片**　[复习操作指南](docs/guide/README.md) · [验收记录](docs/testing/README.md) · [模拟注意力回顾](docs/examples/study-1797400800000.md) · [模拟复盘](docs/examples/review-1797400800000.md)
+**TraceAttention 2.6.1 · Windows x64 / macOS Apple 芯片**　[复习操作指南](docs/guide/README.md) · [验收记录](docs/testing/README.md) · [模拟注意力回顾](docs/examples/study-1797400800000.md) · [模拟复盘](docs/examples/review-1797400800000.md)
 
 ## 下载与安装
 
 [最新发布说明](https://github.com/xianyuchen2077/TraceAttention/releases/latest) · [安装包 SHA-256 校验值](https://github.com/xianyuchen2077/TraceAttention/releases/latest/download/SHA256SUMS.txt) · [下载 main 源码](https://github.com/xianyuchen2077/TraceAttention/archive/refs/heads/main.zip)
 
-直接使用请选择下方对应平台的 ZIP。两个链接始终指向最新正式版，已包含运行环境。开发者可下载 main 源码，按[源码运行说明](#从源码运行)安装依赖。源码可能包含尚未发布的改动。
+下表的 ZIP 包含运行环境，链接会随最新正式版更新。需要复现本次测试时，请从 [v2.6.1 固定版本页](https://github.com/xianyuchen2077/TraceAttention/releases/tag/v2.6.1) 选择对应平台的附件。开发者可下载 main 源码，按[源码运行说明](#从源码运行)安装依赖。
 
-| 平台 | 下载稳定版 | 安装与启动 |
+| 平台 | 下载最新正式版 | 安装与启动 |
 | --- | --- | --- |
 | macOS（Apple 芯片，arm64） | [TraceAttention-macOS.zip](https://github.com/xianyuchen2077/TraceAttention/releases/latest/download/TraceAttention-macOS.zip) | 解压后，把 `TraceAttention.app` 拖到「应用程序」，双击打开。 |
 | Windows x64 | [TraceAttention-win-x64.zip](https://github.com/xianyuchen2077/TraceAttention/releases/latest/download/TraceAttention-win-x64.zip) | 右键压缩包，选择「全部解压」。保留完整的 `win-unpacked` 文件夹，双击其中的 `TraceAttention.exe`。 |
 
-## 2.6.0 新功能
+## 2.6.1 屏幕分析更新
+
+- **区分通知和主动操作。** 单张截图和连续画面分析都会参考桌宠、菜单栏、时钟、边角通知和状态栏通知。仅弹出通知不足以判定偏离。如果从通知打开无关对话并持续回复，即使任务窗口仍可见，也可能提示核对。
+- **保留原有提醒节奏。** 默认连续两次判断为「可能无关」才核对，个性化延后和中断后重新计数的规则不变。
+- **限制推测范围。** 提示词要求模型不转录屏幕文字、不猜测视线。连续画面中的短时情绪或心理状态推测只能辅助理解操作，不能单独触发提醒。摘要只应记录可观察的任务事实，不写入通知内容或心理推测。详见[判断规则](docs/algorithm/README.md)。
+
+## 计划与回顾
 
 - **AI 辅助计划**　描述任务和可用时间，AI 生成目标、步骤和完成标准。编辑并确认后再开始。
-- **统一 API 设置**　在「更多设置 → API 设置」选择服务商。系统加密可用时，配置会加密保存在本机，重启后自动载入。首次升级请配置一次。屏幕分析每轮都需要另行同意。
+- **统一 API 设置**　在「更多设置 → API 设置」选择服务商。系统加密可用时，配置会加密保存在本机，重启后自动载入。屏幕分析每轮都需要另行同意。
 - **注意力回顾**　支持 Markdown 读档、自动整理收获与后续方案、AI 判断环形图和提醒来源柱状图。检查回应默认加入本轮回顾，可单次取消。
 
 ## 打开桌宠
@@ -138,7 +144,7 @@ npm start
 
 ## 发布桌面版
 
-维护者发布前同步更新 `package.json`、`package-lock.json`、`plugins/traceattention/plugin.json` 和本页版本说明。在通过测试的提交上创建与版本号匹配的带说明标签（例如 `v2.6.0`），将更新说明写入标签并推送。Desktop CI 会检查两个平台的程序版本和关键文件，通过后自动发布两个 ZIP 和校验文件。普通分支推送只做验证，手动运行工作流可单独生成候选包。
+维护者发布前同步更新 `package.json`、`package-lock.json`、`plugins/traceattention/plugin.json` 和本页版本说明。在通过测试的提交上创建与版本号匹配的带说明标签（例如 `v2.6.1`），将更新说明写入标签并推送。Desktop CI 会检查两个平台的程序版本和关键文件，通过后自动发布两个 ZIP 和校验文件。普通分支推送只做验证，手动运行工作流可单独生成候选包。
 
 ## 源码目录
 

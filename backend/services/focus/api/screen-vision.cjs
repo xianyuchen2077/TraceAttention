@@ -2,6 +2,7 @@
 
 const {prompt:planPrompt,parsePlan}=require('./task-plan.cjs');
 const https = require('node:https');
+const {matchScreens,composeScreens,encodeFrame}=require('./display-capture.cjs');
 const {prompt:reviewPrompt,parseDraft}=require('./study-review.cjs');
 const {safeSummary,validId}=require('./screen-memory.cjs');
 const {resolveVisionEndpoint} = require('../../../../frontend/pages/attention/vision-endpoint.js');
@@ -160,11 +161,13 @@ function createScreenVision(electron, options = {}) {
     const access = permission();
     if (access !== 'ok') return {status:access};
     try {
-      const display = getDisplay();
+      const display = getDisplay(task.displayId);
+      if(task.displayId!=null && String(display?.id)!==task.displayId)return {status:'display_changed'};
       if (!display || display.id == null) return {status:'unavailable'};
       // Keep the one-minute minimum for older clients without an explicit interval.
       const seconds=intervalSeconds(task,60);
       session = {id:String(display.id), label:String(display.label || '显示器 '+display.id),
+        ids:display.ids?.slice() || [String(display.id)],
         goal:task.goal, step:task.step, frames:[], stepIndex:0,
         intervalMs:seconds*1000, multiFrame:task.multiFrame===true && supportsSequence(seconds),
         started:task.memory===true?task.started:null};
@@ -181,7 +184,7 @@ function createScreenVision(electron, options = {}) {
     }
     const recipient=config;
     const result=await analyzeFrame(progress);
-    if(recipient && recipient===config && !['inactive','busy','throttled','panel_open'].includes(result.status)){
+    if(recipient && recipient===config && !['inactive','busy','throttled','panel_open','display_changed','display_unavailable'].includes(result.status)){
       recipient.verification=result.status;
     }
     return result;
@@ -217,15 +220,22 @@ function createScreenVision(electron, options = {}) {
       const sources = await Promise.race([capture, aborted]);
       if (interruption()) return {status:interruption()};
       if (!captureAllowed()) return {status:'panel_open'};
-      const source = sources.find(item => item.display_id !== '' && String(item.display_id) === target.id);
-      if (!source || source.thumbnail.isEmpty()) return {status:'unavailable'};
-      const jpeg = source.thumbnail.toJPEG(70);
-      if (!jpeg.length || jpeg.length > JPEG_LIMIT) return {status:'unavailable'};
+      const multiple=target.ids.length>1;
+      if(multiple && getDisplay(target.id)?.id!==target.id){stop();return {status:'display_changed'};}
+      const screens=matchScreens(sources,target.ids);
+      if(screens.some(s=>!s)){
+        if(multiple){stop();return {status:'display_unavailable'};}
+        return {status:'unavailable'};
+      }
+      const image=composeScreens(electron.nativeImage,screens);
+      const jpeg=encodeFrame(image,multiple,JPEG_LIMIT);
+      if(!jpeg)return {status:'unavailable'};
       if (interruption()) return {status:interruption()};
       const {endpoint, key, model, protocol} = config;
-      const system=screenPrompt(target.multiFrame,Boolean(target.started));
+      const system=(multiple?'每张图由同一时刻的 '+screens.length+' 块显示器完整画面拼成，深色间隔分屏。分屏不是时间顺序。综合各屏操作判断一次，静置的无关背景屏本身不代表分心。':'')+
+        screenPrompt(target.multiFrame,Boolean(target.started));
       const limit=target.started?320:target.multiFrame?128:24;
-      const current={at,jpeg,grid:target.multiFrame?fingerprint(source.thumbnail):null};
+      const current={at,jpeg,grid:target.multiFrame?fingerprint(image):null};
       const frames=target.multiFrame?sequence(target.frames,current,target.intervalMs):[current];
       const prompt = JSON.stringify({goal:target.goal,step:target.step,
         ...(frames.length>1 ? {secondsAgo:frames.map(frame=>Math.round((current.at-frame.at)/1000))} : {})});

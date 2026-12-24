@@ -50,6 +50,24 @@ test('四种屏幕分析都考虑边缘线索和操作意图，可能偏离仍�
   }
 });
 
+test('全部屏幕缺图、重复来源或范围变化时，不发送残缺或未授权画面',async()=>{
+  const {options,make,state,task}=fixture();
+  let scope={id:'all:1,7',ids:['1','7'],label:'All'};
+  options.getDisplay=()=>scope;
+  const service=make();service.configure(config);
+  const approved={...task,displayId:scope.id};
+  for(const sources of [[state.sources[0]],[...state.sources,state.sources[0]]]){
+    service.start(approved);state.time+=60000;
+    state.sources=sources;
+    assert.equal((await service.analyze()).status,'display_unavailable');
+  }
+  service.start(approved);state.time+=60000;
+  scope={id:'all:1,7,8',ids:['1','7','8'],label:'All'};
+  assert.equal((await service.analyze()).status,'display_changed');
+  assert.equal(service.start(approved).status,'display_changed');
+  assert.equal(state.requests.length,0);
+});
+
 test('explicit start anchors the display and waits until analyze; host rate limit survives restarts',async t=>{
   const {service,state,task}=fixture(t);
   assert.equal(service.start(task).status,'unconfigured');

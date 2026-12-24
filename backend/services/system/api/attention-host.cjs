@@ -8,6 +8,7 @@ const { createMacActivity } = require('../../focus/api/mac-activity.cjs');
 const { createScreenMemory } = require('../../focus/api/screen-memory.cjs');
 const { createResearchData } = require('../../focus/api/research-data.cjs');
 const { createScreenVision } = require('../../focus/api/screen-vision.cjs');
+const { displayScopes } = require('../../focus/api/display-capture.cjs');
 
 const petSize = {width:162, height:168};
 const companionSize = {width:39, height:37};
@@ -59,7 +60,7 @@ function dockPosition(display, platform = process.platform) {
   return {x, y:area.y + area.height - petSize.height - (inset === 0 ? 2 : 0)};
 }
 
-async function startAttention(electron, {activity = process.platform === 'win32' ? require('../../focus/api/windows-activity.cjs') : createMacActivity(electron), makeVision = createScreenVision, researchClock} = {}) {
+async function startAttention(electron, {activity = process.platform === 'win32' ? require('../../focus/api/windows-activity.cjs') : createMacActivity(electron), makeVision = createScreenVision, researchClock, getDisplays=()=>electron.screen.getAllDisplays()} = {}) {
   const { app, BrowserWindow, screen, ipcMain } = electron;
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   await app.whenReady();
@@ -102,7 +103,7 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   const panel = create('panel', { ...basePanel, title: 'TraceAttention', parent: pet,
     frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     alwaysOnTop: true, skipTaskbar: true });
-  const petDisplay = () => screen.getDisplayMatching(pet.getBounds());
+  const captureScopes = () => displayScopes(getDisplays());
   let privateWindowHiddenAt = -Infinity;
   const memory=createScreenMemory(path.join(app.getPath('userData'),'study-memory'));
   const research=createResearchData(path.join(app.getPath('userData'),'research-data'),app.getVersion?.(),researchClock);
@@ -145,7 +146,10 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     }catch{return {status:'unavailable'};}
   });
   const vision = makeVision(electron, {
-    getDisplay: petDisplay, memory,
+    getDisplay: id => {
+      const scopes=captureScopes();
+      return id==null?scopes[0]:scopes.find(s=>s.id===id);
+    }, memory,
     canCapture: () => !quitting && !panel.isVisible() && !windows.records?.isVisible() &&
       Date.now() - privateWindowHiddenAt >= 750
   });
@@ -202,16 +206,18 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     }
     broadcastStatus();
   }
-  function interruptVision() {
+  function interruptVision(reason) {
     if (!vision.status().active) return;
     vision.stop();
     updateVisionBadge();
-    if (!panel.webContents.isDestroyed?.()) panel.webContents.send('traceattention:visionStopped');
+    if (!panel.webContents.isDestroyed?.()) panel.webContents.send('traceattention:visionStopped',reason==='display_changed'?reason:undefined);
   }
   electron.powerMonitor?.on('lock-screen', interruptVision);
   electron.powerMonitor?.on('suspend', interruptVision);
+  screen.on('display-added', () => interruptVision('display_changed'));
   screen.on('display-removed', (_event, display) => {
-    if (display && String(display.id) === vision.status().displayId) interruptVision();
+    const id=vision.status().displayId;
+    if (!display || String(display.id)===id || id?.startsWith('all:'))interruptVision('display_changed');
   });
   panel.webContents.on('render-process-gone', interruptVision);
   panel.webContents.on('did-start-loading', interruptVision);
@@ -323,8 +329,10 @@ async function startAttention(electron, {activity = process.platform === 'win32'
   function visionStatus() {
     const state = {...vision.status(),persistence:credentials.state()};
     if (state.active) return {...state, revision};
-    const display = petDisplay();
-    return {...state, display:display.label || '显示器 ' + display.id, displayId:String(display.id), revision};
+    const scopes=captureScopes();
+    const display=scopes[0];
+    return {...state,display:display?.label || '',displayId:display?.id || '',revision,
+      displayOptions:scopes.map(({id,label,ids})=>({id,label,count:ids?.length || 1}))};
   }
   function changedConfiguration(action, input) {
     const wasActive = vision.status().active;
@@ -355,8 +363,8 @@ async function startAttention(electron, {activity = process.platform === 'win32'
     },
     visionStart(task) {
       const preview = visionStatus();
-      if (task?.displayId !== preview.displayId) {
-        return {status:'display_changed', display:preview.display, displayId:preview.displayId};
+      if (!preview.displayOptions?.some(s=>s.id===task?.displayId)) {
+        return {status:'display_changed',display:preview.display,displayId:preview.displayId,displayOptions:preview.displayOptions};
       }
       return vision.start(task);
     },

@@ -23,6 +23,7 @@ const required = [
   'backend/services/system/api/attention-host.cjs',
   'backend/services/focus/api/task-plan.cjs',
   'backend/services/focus/api/screen-vision.cjs',
+  'backend/services/focus/api/display-capture.cjs',
   'backend/services/focus/api/screen-memory.cjs',
   'frontend/pages/attention/index.html',
   'frontend/pages/attention/attention.js',

@@ -4,6 +4,8 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
   if (!['visionStatus','visionStart','visionStop','visionAnalyze'].every(key => typeof bridge?.[key] === 'function')) return null;
   const form = typeof module === 'object' ? require('./vision-settings.js') : VisionSettings;
   const failures = {
+    display_unavailable:'未获取到全部所选屏幕，未发送本次画面。请检查显示器连接和录屏权限。',
+    display_changed:'显示器已更改，请重新确认截图范围。',
     denied:'请先在系统设置中允许屏幕录制，再重新开始。',
     unconfigured:'请前往「更多设置 → API 设置」配置服务。', invalid_config:'请核对地址、协议、模型和密钥。',
     invalid_task:'任务或步骤过长，请缩短后重试。', auth_error:'服务拒绝访问（HTTP 401 或 403）。请检查密钥和该账号的模型使用权限。',
@@ -23,7 +25,8 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
   let active=false, busy=false, generation=0, flight=null, next=0, streak=0, model='', endpoint='', protocol='', configured=false, display='', displayId='', denied=false, message='';
   let verification, revision=0, refreshQueued=false, connectionProblem=false, permissionRequest=null;
   let memoryId=null, intervalSeconds=form.intervals[0], step='', memoryError=false;
-  const state=()=>({multiFrame,memoryId,intervalSeconds,periodLabel:form.periodLabel(intervalSeconds),memoryError,verification,revision,active,busy,model,endpoint,protocol,configured,display,displayId,denied,message,connectionProblem});
+  let displayOptions=[];
+  const state=()=>({multiFrame,memoryId,intervalSeconds,periodLabel:form.periodLabel(intervalSeconds),memoryError,verification,revision,active,busy,model,endpoint,protocol,configured,display,displayId,displayOptions,denied,message,connectionProblem});
   async function perform(action) {
     if (busy) return;
     const ticket=generation;
@@ -49,6 +52,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
       revision=value.revision;
     }
     verification=value.verification;
+    displayOptions=value.displayOptions || [];
     configured=Boolean(value.configured);model=value.model || '';endpoint=value.endpoint || '';protocol=value.protocol || '';display=value.display || '';displayId=value.displayId || '';
   }
   const configNotice='连接配置已更改，请核对最新接收方并重新勾选同意。';
@@ -90,7 +94,7 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
   async function start(task,consent,options={}){
     if(!consent || !configured || busy || active)return;
     await perform(async current=>{
-      const approved={goal:task.goal,step:task.step,displayId,expectedRevision:revision};
+      const approved={goal:task.goal,step:task.step,displayId:options.displayId || displayId,expectedRevision:revision};
       if(options.memory && Number.isSafeInteger(task.started))Object.assign(approved,{memory:true,started:task.started});
       approved.intervalSeconds=form.intervalSeconds(options);
       if(options.multiFrame===true && form.supportsSequence(approved.intervalSeconds))approved.multiFrame=true;
@@ -111,13 +115,13 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
         intervalSeconds=approved.intervalSeconds;multiFrame=approved.multiFrame===true;
         lastScene='';lastObservation=0;stepIndex=position(task);
         step=task.step;memoryError=false;
-        denied=false;connectionProblem=false;active=true;display=value.display || display;
+        denied=false;connectionProblem=false;active=true;display=value.display || display;displayId=approved.displayId;
         next=clock()+intervalSeconds*1000;streak=0;
         lifecycle('vision_start',{interval:intervalSeconds,multiFrame});
         message=(memoryId?'注意力回顾已开启':'单步分析已开启')+' · 收起约 '+form.periodLabel(intervalSeconds)+'后首次分析';
       }else if(value.status==='config_changed')await conflict(current);
       else if(value.status==='display_changed'){
-        display=value.display;displayId=value.displayId;message='主猫所在的显示器已更改，请重新确认截图范围。';
+        display=value.display;displayId=value.displayId;displayOptions=value.displayOptions || [];message=failures.display_changed;
       }else{
         denied=value.status==='denied';
         connectionProblem=!['invalid_task','panel_closed','inactive'].includes(value.status);
@@ -165,6 +169,9 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
         next=clock()+3000;
       }else if(value.status==='inactive'){stop();message='屏幕分析已停止。';}
       else{
+        if(['display_changed','display_unavailable'].includes(value.status)){
+          stop();message=failures[value.status]+'屏幕分析已停止。';changed();return;
+        }
         result('errors');stop();verification=value.status;
         if(['auth_error','model_not_found','endpoint_not_found','unconfigured'].includes(value.status))void bridge.openApi?.().catch(()=>{});
         connectionProblem=true;denied=value.status==='denied';message=(failures[value.status] || '屏幕分析暂不可用。')+'已停止，可手动检查。';
@@ -174,10 +181,10 @@ function createAttentionVision(bridge, {clock = Date.now, changed, result, remin
       result('errors');stop();connectionProblem=true;message='屏幕分析失败，已停止，可手动检查。';
     }finally{if(ticket===generation)flight=null;changed();}
   }
-  bridge.onVisionStopped?.(()=>{
+  bridge.onVisionStopped?.(reason=>{
     if (!active && !busy) return;
     reset();
-    message='系统已停止本轮屏幕分析。';
+    message=reason==='display_changed'?'显示器连接已变化，屏幕分析已停止。请重新选择并确认截图范围。':'系统已停止本轮屏幕分析。';
     changed();
   });
   return {state,stop,load,start,tick};

@@ -55,6 +55,7 @@ if (!process.versions.electron) {
     const summaries=['第 64 页 · HTA 泡茶示例','第64页 · 泡茶任务的 Plan 0','笔记中的执行顺序','第 64 页 · 泡茶任务图'];
     let hostNow=1797400800000, plans=0, reviews=0, reads=0, requests=0, rendererAttempts=0;
     await startAttention(electron,{
+      getDisplays:()=>[electron.screen.getPrimaryDisplay()],
       researchClock:()=>hostNow,
       activity:{
         permissionStatus: () => ({status:'ok'}),

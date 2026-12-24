@@ -40,9 +40,11 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
   }
   const app = Object.assign(new EventEmitter(), {requestSingleInstanceLock: () => true, whenReady: async () => {}, getPath:name => name==='userData'?root:"/Applications/Test.app/Contents/MacOS/Test", getAppPath: () => root});
   let displayId=11;
+  let otherDisplays=[];
   const powerMonitor=new EventEmitter();
   let area = {x:0,y:0,width:1280,height:800};
   const screen = Object.assign(new EventEmitter(), {
+    getAllDisplays:()=>[{id:displayId,label:'test display '+displayId},...otherDisplays],
     getCursorScreenPoint: () => cursor, getDisplayNearestPoint: () => { queries++; return {workArea:area}; }, getDisplayMatching: () => ({id:displayId,label:"test display "+displayId,workArea:area}), getPrimaryDisplay: () => ({workArea:area})
   });
   let foreground='first', restored=null;
@@ -227,6 +229,24 @@ test('plugin manifest drives both isolated windows and IPC verifies the frame an
     assert.equal(changed.status,'display_changed');
     assert.equal(activeDisplay,'');
     task.displayId=changed.displayId;
+    otherDisplays=[{id:14,label:'External'}];
+    const all=await invoke('visionStatus');
+    assert.match(all.display,/全部.*2/);
+    assert.equal(all.displayOptions.length,3);
+    const full={...task,displayId:all.displayId};
+    assert.equal((await invoke('visionStart',full)).status,'ok');
+    screen.emit('display-added',{}, {id:18});
+    assert.equal(activeDisplay,'');
+    assert.equal((await invoke('visionStart',{...task,displayId:'14'})).status,'ok');
+    assert.equal(activeDisplay,'14');
+    screen.emit('display-removed',{}, {id:14});
+    assert.equal(activeDisplay,'');
+    assert.equal((await invoke('visionStart',full)).status,'ok');
+    otherDisplays=[];
+    screen.emit('display-removed',{}, {id:14});
+    assert.equal(activeDisplay,'');
+    assert.equal((await invoke('visionStart',full)).status,'display_changed');
+    assert.equal((await invoke('visionStart',{...task,displayId:'unknown'})).status,'display_changed');
     for(const reason of ['lock-screen','suspend','display-removed']){
       assert.equal((await invoke('visionStart',task)).status,'ok');
       assert.equal(pet.sent.at(-1)[1].visionActive,true);

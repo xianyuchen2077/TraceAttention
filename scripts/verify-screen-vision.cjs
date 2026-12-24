@@ -49,6 +49,7 @@ if (!process.versions.electron) {
     app.setPath('userData',profile);app.setAppPath(root);
     let hostNow=1700000000000, reads=0, requests=0, rendererAttempts=0;
     await startAttention(electron,{
+      getDisplays:()=>[electron.screen.getPrimaryDisplay()],
       activity:{
         permissionStatus: () => ({status:'ok'}),
         sample() { throw Error('Unexpected local activity sample'); }

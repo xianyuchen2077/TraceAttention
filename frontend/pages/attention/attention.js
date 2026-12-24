@@ -105,7 +105,7 @@ function visionControls(){
   const state=vision.state();
   return buttons(button('complete','完成这步',true),
     button(state.active?'vision-stop':'vision-open',state.active?'停止屏幕分析':'AI 屏幕分析'))+
-    (state.active?'<small>每 '+state.periodLabel+' · '+(state.multiFrame?'连续画面':'单张画面')+' · '+(state.memoryId?'本轮记入 Markdown':'仅当前步骤')+' · 收起后分析</small>':'')+
+    (state.active?'<small>'+E(state.display)+' · 每 '+state.periodLabel+' · '+(state.multiFrame?'连续画面':'单张画面')+' · '+(state.memoryId?'本轮记入 Markdown':'仅当前步骤')+' · 收起后分析</small>':'')+
     (state.message?'<small role="status" class="'+(state.memoryError?'note':'')+'">'+E(state.message)+'</small>':'');
 }
 function rhythmPage(){
@@ -118,22 +118,33 @@ function rhythmPage(){
     '<small>标记可选，随返回点或回顾保存在本机。'+
     (active?'收起任务卡和更多设置后继续分析。':'屏幕分析已停止。')+'</small>';
 }
+function captureConsent(scope,seconds,multi,memory){
+  const frames=multi?'1 至 4':'1';
+  const source=scope?.count>1?'覆盖全部 '+scope.count+' 块屏的合成图':'整屏截图';
+  return (memory?'同意本轮':'同意仅当前步骤')+'每 '+VisionSettings.periodLabel(seconds)+'发送 '+frames+' 张'+source+'和任务文字'+
+    (memory?'，在本机保存注意力回顾':'，不写入注意力回顾');
+}
 function visionPage(){
   const state=vision.state();
+  const scopes=state.displayOptions || [];
+  const range=scopes.length>1?'<label>截图范围<select id="vision-display">'+
+    scopes.map(s=>'<option value="'+E(s.id)+'"'+(s.id===state.displayId?' selected':'')+'>'+E(s.label)+'</option>').join('')+
+    '</select></label><small>全部显示器会合成一张图。请先移开各屏的敏感信息。插拔显示器后请重新确认。</small>':
+    '<p>截图范围：'+E(state.display || '未识别到显示器')+'</p>';
   let receiver='';
   try{receiver=new URL(state.endpoint).host;}catch{}
   return mini('屏幕分析',
     (state.configured?'<p class="note" role="status">'+E(VisionSettings.verificationText(state.verification))+'</p>':'')+
-    '<p>定时发送主猫所在屏幕的整屏截图、目标和当前步骤。并排窗口也会入图。打开任务卡或记录窗时暂停。</p>'+
+    '<p>定时发送所选屏幕的完整画面、目标和当前步骤。打开任务卡或更多设置时暂停。</p>'+
     '<details><summary>提醒规则与文件保存</summary><p>连续两次可能无关或出现反复尝试时会核对。相似的历史标记可能让小猫多等一次。节点随返回点或回顾保存在本机。开启注意力回顾后，核对和推进步骤时暂停，回到执行并收起窗口后继续。休息、结束、修改目标、锁屏或退出会停止分析。</p><p>注意力回顾含时间、目标、步骤、判断和摘要。在「更多设置 → 注意力回顾」读档，跳过回顾仍保留文件。截图只在内存暂存。</p></details>'+
     '<fieldset class="vision-fields"'+(state.busy?' disabled':'')+'>'+
-    (state.configured?'<p>接收方：<strong>'+E(receiver)+'</strong><br>模型：'+E(state.model)+'<br>截图范围：'+E(state.display || '主猫开启时所在的显示器')+'</p>'+
+    (state.configured?'<p>接收方：<strong>'+E(receiver)+'</strong><br>模型：'+E(state.model)+'</p>'+range+
       '<label class="vision-period">分析间隔<select id="vision-period">'+VisionSettings.intervals.map(n=>'<option value="'+n+'">每 '+VisionSettings.periodLabel(n)+'</option>').join('')+'</select></label>'+
       '<label class="check"><input id="vision-multi" type="checkbox">比较连续画面（10 秒或 1 分钟）</label>'+
       '<small>同一步骤会重发最多 3 张旧图，可能增加费用。换步后不复用。</small>'+
       '<label class="check"><input id="vision-memory" type="checkbox" checked>本轮持续保存注意力回顾</label>'+
       '<small>摘要存为本地明文 Markdown。配置 API 后打开新复盘，会自动发送最多 20 条摘要及编号，可能产生费用。关闭保存后只分析当前一步。测试日志由数据中心单独控制。</small>'+
-      '<label class="check vision-scope"><input id="vision-consent" type="checkbox"><span id="vision-scope">同意本轮每 10 秒发送 1 张整屏截图和任务文字，在本机保存注意力回顾</span></label>'+
+      '<label class="check vision-scope"><input id="vision-consent" type="checkbox"><span id="vision-scope">'+captureConsent(scopes.find(s=>s.id===state.displayId),10,false,true)+'</span></label>'+
       button('vision-start','开始分析并收起',true):button('open-api','前往 API 设置'))+
     '</fieldset>'+(state.denied && bridge.openRecordingSettings?button('vision-recording-settings','打开录屏设置'):'')+buttons(button('work-current','返回'))+'<p role="status">'+E(state.message)+'</p>');
 
@@ -650,16 +661,15 @@ document.addEventListener('change',event=>{
     if(event.target.checked)notice.textContent='';
     return;
   }
-  if(screen==='work' && workPage==='vision' && ['vision-memory','vision-period','vision-multi'].includes(event.target.id)){
+  if(screen==='work' && workPage==='vision' && ['vision-display','vision-memory','vision-period','vision-multi'].includes(event.target.id)){
     const multi=document.getElementById('vision-multi');
     const seconds=Number(val('vision-period'));
     multi.disabled=!VisionSettings.supportsSequence(seconds);
     if(multi.disabled)multi.checked=false;
     document.getElementById('vision-consent').checked=false;
     const memory=document.getElementById('vision-memory').checked;
-    document.getElementById('vision-scope').textContent=(memory?'同意本轮':'同意仅当前步骤')+
-      '每 '+VisionSettings.periodLabel(seconds)+'发送 '+(multi.checked?'1 至 4':'1')+' 张整屏截图和任务文字'+
-      (memory?'，在本机保存注意力回顾':'，不写入注意力回顾');
+    const scope=vision.state().displayOptions.find(s=>s.id===val('vision-display'));
+    document.getElementById('vision-scope').textContent=captureConsent(scope,seconds,multi.checked,memory);
     return;
   }
   if(event.target.id==='quick-task' && event.target.value){
@@ -856,7 +866,7 @@ document.addEventListener('click',async event=>{
         if(screen!=='work' || workPage!=='vision' || !vision || vision.state().busy)break;
         if(!vision.state().configured){await showApi();break;}
         if(!document.getElementById('vision-consent')?.checked){document.getElementById('vision-consent')?.focus?.();notice.textContent='请确认本轮截图的发送范围。';break;}
-        await vision.start(session,true,{memory:Boolean(document.getElementById('vision-memory')?.checked),
+        await vision.start(session,true,{displayId:val('vision-display') || vision.state().displayId,memory:Boolean(document.getElementById('vision-memory')?.checked),
           multiFrame:Boolean(document.getElementById('vision-multi')?.checked),intervalSeconds:Number(val('vision-period'))});
         if(vision.state().active && screen==='work' && workPage==='vision'){
           workPage='current';render();await bridge?.hidePanel?.();

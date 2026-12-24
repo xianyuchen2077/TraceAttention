@@ -1,6 +1,6 @@
 {
   "id": "traceattention",
-  "version": "2.6.1",
+  "version": "2.6.2",
   "pet": "frontend/pages/attention-pet/pet.html",
   "panel": "frontend/pages/attention/index.html"
 }
